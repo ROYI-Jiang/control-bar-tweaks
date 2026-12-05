@@ -1,0 +1,14 @@
+{
+  "folium": 2,
+  "id": "control-bar-tweaks",
+  "name": "控制栏优化",
+  "version": "2.3.5",
+  "author": "ROYI-Jiang",
+  "description": "集中调整 Folia 悬浮控制栏的布局与外观，包括控制按钮的显示与隐藏、排列顺序、进度条宽度，以及时间字体和背景颜色。",
+  "client": "client.mjs",
+  "preview": "preview.png",
+  "permissions": ["playback.control"],
+  "folia": ">=0.8.0",
+  "repository": "https://github.com/ROYI-Jiang/control-bar-tweaks",
+  "bugs": "https://github.com/ROYI-Jiang/control-bar-tweaks/issues"
+}
