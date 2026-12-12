@@ -7,8 +7,8 @@
 // player (like / volume / loop mode) every time it paints, and the paint runs
 // again from the host events that can change that reading.
 
-import { L, documentLocale, pick } from './text.mjs?v=2.3.5';
-import { FADE_BODY, createFadeHider } from './motion.mjs?v=2.3.5';
+import { L, documentLocale, pick } from './text.mjs?v=2.4.3';
+import { FADE_BODY, createFadeHider } from './motion.mjs?v=2.4.3';
 
 // Same box as the samples and the host's own 22px slot rows.
 const BUTTON_PX = 22;

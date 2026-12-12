@@ -21,16 +21,17 @@
 // so after a mod update a submodule can still be the previous build; this file
 // must not depend on anything a previous build did not export.
 
-import { L } from './src/text.mjs?v=2.3.5';
-import { OWN_BUTTONS, createOwnButtons } from './src/buttons.mjs?v=2.3.5';
-import { KEY, createSettingsSchema } from './src/schema.mjs?v=2.3.5';
-import { createForeignManager, parseStringArray } from './src/foreign.mjs?v=2.3.5';
-import { createSettingsPanel } from './src/panel.mjs?v=2.3.5';
-import { createStretch } from './src/stretch.mjs?v=2.3.5';
-import { createHostSlots } from './src/hostSlots.mjs?v=2.3.5';
-import { createLook } from './src/look.mjs?v=2.3.5';
-import { createOrder } from './src/order.mjs?v=2.3.5';
-import { HIDE_MS } from './src/motion.mjs?v=2.3.5';
+import { L } from './src/text.mjs?v=2.4.3';
+import { OWN_BUTTONS, createOwnButtons } from './src/buttons.mjs?v=2.4.3';
+import { KEY, createSettingsSchema } from './src/schema.mjs?v=2.4.3';
+import { createForeignManager, parseStringArray } from './src/foreign.mjs?v=2.4.3';
+import { createSettingsPanel } from './src/panel.mjs?v=2.4.3';
+import { createStretch } from './src/stretch.mjs?v=2.4.3';
+import { createHostSlots } from './src/hostSlots.mjs?v=2.4.3';
+import { createLook } from './src/look.mjs?v=2.4.3';
+import { createOrder } from './src/order.mjs?v=2.4.3';
+import { createPalettePosition } from './src/palette.mjs?v=2.4.3';
+import { HIDE_MS } from './src/motion.mjs?v=2.4.3';
 
 export default function activate(folium) {
     // UI-only mod: the export window has no bar to put buttons on.
@@ -47,11 +48,12 @@ export default function activate(folium) {
     const manager = createForeignManager({ folium, access: () => access });
     const slots = createHostSlots({ folium, access: () => access });
 
+    const settingsPanel = createSettingsPanel({ folium, manager, slots, access: () => access });
     const section = folium.registries.settingsSections.register({
         id: 'controls',
         label: L('控制栏优化', 'Control bar tweaks'),
         settings: createSettingsSchema(),
-        settingsPanel: createSettingsPanel({ folium, manager, slots, access: () => access }),
+        settingsPanel,
     });
 
     access = section.settings;
@@ -59,6 +61,26 @@ export default function activate(folium) {
         folium.log.error('control-bar-tweaks needs a host that exposes settingsSections handles with .settings (Folium 2)');
         return undefined;
     }
+
+    // The same panel is also a player-panel tab, so the bar's 本模组设置 button
+    // can open these settings without going through Settings → Mods. The tab's
+    // mount context has no `settings`; the panel falls back to this handle.
+    // The tab only exists while the setting is on, and the settings button is
+    // hidden in the same breath (see buttons.mjs).
+    let tab = null;
+    const syncTab = () => {
+        const want = access.get()[KEY.playerPanelSettings] !== false;
+        if (want && tab === null) {
+            tab = folium.registries.playerPanelTabs?.register?.({
+                id: 'settings',
+                label: L('控制栏优化', 'Control bar tweaks'),
+                mount: settingsPanel,
+            }) ?? null;
+        } else if (!want && tab !== null) {
+            tab.unregister?.();
+            tab = null;
+        }
+    };
 
     /**
      * How many trailing buttons the width should cover.
@@ -83,6 +105,7 @@ export default function activate(folium) {
     const stretch = createStretch({ folium, access: () => access, count: countTrailing });
     const look = createLook({ folium, access: () => access });
     const order = createOrder({ folium, access: () => access, catalogue: () => manager.catalogue(), modId: folium.modId });
+    const palette = createPalettePosition({ folium, access: () => access });
     let lastCount = null;
     let shrinkTimer = null;
     // A button that is fading out still occupies its slot: wait for the fade
@@ -119,6 +142,8 @@ export default function activate(folium) {
         slots.sync();
         look.sync();
         order.sync();
+        palette.sync();
+        syncTab();
     };
     const offSettings = access.onChange(apply);
     // A new foreign button can be discovered between settings changes, and that
@@ -135,6 +160,8 @@ export default function activate(folium) {
     return () => {
         if (shrinkTimer !== null) clearTimeout(shrinkTimer);
         shrinkTimer = null;
+        tab?.unregister?.();
+        tab = null;
         offCatalogue?.();
         offSettings?.();
         manager.stop();
@@ -143,5 +170,6 @@ export default function activate(folium) {
         stretch.dispose();
         look.dispose();
         order.dispose();
+        palette.dispose();
     };
 }

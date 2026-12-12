@@ -9,8 +9,8 @@
 // empty the mod writes no order CSS at all and the host's own order stands;
 // the first move in the settings panel materialises the list.
 
-import { OWN_BUTTONS } from './buttons.mjs?v=2.3.5';
-import { KEY } from './schema.mjs?v=2.3.5';
+import { OWN_BUTTONS } from './buttons.mjs?v=2.4.3';
+import { KEY } from './schema.mjs?v=2.4.3';
 
 export const TRAILING_SLOT = '[data-folium-slot="progress.trailing"]';
 export const ORDER_SELECTOR = `${TRAILING_SLOT} > [data-folium-entry]`;
@@ -60,6 +60,33 @@ export const resolveOrder = ({ values = {}, catalogue = [], modId, root = null }
     const mounted = stored.length > 0 ? [] : unique(scanTrailingOrder(root)).filter((key) => known.includes(key));
     const base = stored.length > 0 ? stored : mounted;
     return [...base, ...known.filter((key) => !base.includes(key))];
+};
+
+/**
+ * Reorders one shown key from `fromIndex` to `toIndex` while keeping every
+ * switched-off key in its existing slot in `list`. Returns `null` when nothing
+ * moved or the indices are invalid.
+ */
+export const reorderVisible = (list, shownKeys, fromIndex, toIndex) => {
+    if (!Array.isArray(list) || !Array.isArray(shownKeys)) return null;
+    if (
+        !Number.isInteger(fromIndex) ||
+        !Number.isInteger(toIndex) ||
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= shownKeys.length ||
+        toIndex >= shownKeys.length
+    ) {
+        return null;
+    }
+    const reorderedShown = [...shownKeys];
+    const [moved] = reorderedShown.splice(fromIndex, 1);
+    reorderedShown.splice(toIndex, 0, moved);
+
+    const shownSet = new Set(shownKeys);
+    let cursor = 0;
+    return list.map((key) => (shownSet.has(key) ? reorderedShown[cursor++] : key));
 };
 
 /**
