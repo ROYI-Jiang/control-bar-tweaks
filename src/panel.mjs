@@ -7,27 +7,40 @@
 // `settings.set`, and the panel repaints from `settings.onChange`, so a write
 // the host normalises is shown as the host stored it.
 
-import { OWN_BUTTONS } from './buttons.mjs?v=2.4.3';
-import { KEY } from './schema.mjs?v=2.4.3';
-import { EMPTY_FOREIGN_HINT, parseStringArray } from './foreign.mjs?v=2.4.3';
-import { extraWidth } from './stretch.mjs?v=2.4.3';
-import { resolveOrder, reorderVisible } from './order.mjs?v=2.4.3';
-import { L, entryLabel, ownerName, pick, slotActionName } from './text.mjs?v=2.4.3';
+import { OWN_BUTTONS } from './buttons.mjs?v=2.5.8';
+import { KEY, SIDE_TABS, resolveSideTabOrder } from './schema.mjs?v=2.5.8';
+import { EMPTY_FOREIGN_HINT, parseStringArray } from './foreign.mjs?v=2.5.8';
+import { extraWidth } from './stretch.mjs?v=2.5.8';
+import { resolveOrder, reorderVisible } from './order.mjs?v=2.5.8';
+import { L, entryLabel, ownerName, pick, slotActionName } from './text.mjs?v=2.5.8';
 
 const CSS = `
-.pbm { display: flex; flex-direction: column; gap: 14px; font-size: 12px; line-height: 1.45; color: var(--folium-primary, inherit); min-width: 0; max-width: 100%; overflow-x: hidden; }
-.pbm-group { display: flex; flex-direction: column; }
+.pbm { display: flex; flex-direction: column; gap: 10px; font-size: 12px; line-height: 1.45; color: var(--folium-primary, inherit); min-width: 0; max-width: 100%; overflow-x: hidden; }
+.pbm-group { display: flex; flex-direction: column; padding: 10px 12px 4px; border-radius: 12px; background: color-mix(in srgb, var(--folium-primary, #fff) 3%, transparent); border: 1px solid color-mix(in srgb, var(--folium-primary, #fff) 7%, transparent); }
+.pbm-group .pbm-group { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .pbm-sub { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 200ms cubic-bezier(.2, .8, .2, 1), opacity 160ms ease; }
 .pbm-sub[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.pbm-group-body { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 200ms cubic-bezier(.2, .8, .2, 1), opacity 160ms ease; }
+.pbm-group-body[data-open="false"] { grid-template-rows: 0fr; opacity: 0; }
+.pbm-group-inner { min-height: 0; overflow: hidden; }
+.pbm-fold { all: unset; box-sizing: border-box; flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; opacity: .5; color: inherit; transition: opacity 140ms ease, background-color 140ms ease; }
+.pbm-fold:hover, .pbm-fold:focus-visible { opacity: 1; background: color-mix(in srgb, var(--folium-primary, #fff) 8%, transparent); }
+.pbm-fold svg { display: block; transition: transform 160ms ease; }
+.pbm-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.pbm-fold[data-active="false"] { opacity: 0; pointer-events: none; }
 .pbm-sub-inner { min-height: 0; overflow: hidden; margin-left: 4px; padding-left: 22px; border-left: 1px solid color-mix(in srgb, var(--folium-primary, #fff) 9%, transparent); }
 .pbm-sub .pbm-row { padding: 6px 0; }
 .pbm-sub .pbm-glyph { display: none; }
 .pbm-sub .pbm-note { padding: 2px 0 6px; }
-.pbm-head { display: flex; align-items: center; gap: 8px; margin: 0 0 2px; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; opacity: .62; }
+.pbm-head { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--folium-primary, #fff) 6%, transparent); font-size: 11.5px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; opacity: .72; }
 .pbm-head > .pbm-title { flex: 1; min-width: 0; }
 .pbm-count { margin-left: auto; font-size: 10px; font-weight: 500; letter-spacing: 0; text-transform: none; opacity: .5; font-variant-numeric: tabular-nums; }
 .pbm-refresh { all: unset; cursor: pointer; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; opacity: .85; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--folium-primary, #fff) 8%, transparent); }
 .pbm-refresh:hover, .pbm-refresh:focus-visible { opacity: 1; }
+.pbm-subhead { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .55; }
+.pbm-subhead:first-child { margin-top: 2px; }
+.pbm-subhead > .pbm-subhead-title { flex: 1; min-width: 0; }
+.pbm-divider { height: 1px; margin: 10px 0 8px; background: color-mix(in srgb, var(--folium-primary, #fff) 8%, transparent); }
 .pbm-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--folium-primary, #fff) 8%, transparent); }
 .pbm-row:last-child { border-bottom: 0; }
 .pbm-glyph { width: 24px; height: 24px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 7px; background: color-mix(in srgb, var(--folium-primary, #fff) 7%, transparent); opacity: .9; font-size: 11px; font-weight: 600; overflow: hidden; }
@@ -202,7 +215,7 @@ const orderRow = ({ name, dragLabel }) => {
  * after `register`, and the panel is mounted later still), while `ctx.settings`
  * is the canonical accessor the host hands a custom panel.
  */
-export const createSettingsPanel = ({ folium, manager, slots, access }) => (container, ctx) => {
+export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }) => (container, ctx) => {
     const locale = ctx.locale || '';
     const settings = ctx.settings ?? access();
     if (!settings) {
@@ -227,6 +240,14 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
         return section;
     };
 
+    /** A small sub-heading inside a group body, optionally with an action on the right. */
+    const subHead = (titleLabel, action) => {
+        const head = el('div', 'pbm-subhead');
+        head.appendChild(el('span', 'pbm-subhead-title', pick(titleLabel, locale)));
+        if (action) head.appendChild(action);
+        return head;
+    };
+
     /** A small right-aligned count in a group heading, refreshed with the panel. */
     const withCount = (section, text) => {
         const head = section.querySelector('.pbm-head');
@@ -238,24 +259,84 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
         });
     };
 
+    const createChevronIcon = () => {
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 16 16');
+        svg.setAttribute('width', '12');
+        svg.setAttribute('height', '12');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '1.8');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', 'M6 3.5L10.5 8L6 12.5');
+        svg.appendChild(path);
+        return svg;
+    };
+
     /** A collapsible, indented group for a parent switch's dependent rows. */
-    const subGroup = (parent) => {
+    const subGroup = (parent, ownerRow) => {
         const root = el('div', 'pbm-sub');
         const inner = el('div', 'pbm-sub-inner');
         inner.inert = true;
         root.appendChild(inner);
         parent.appendChild(root);
-        return { root, inner };
+        let fold = null;
+        const sub = { root, inner, fold: null, collapsed: false, enabled: false };
+        const applyState = () => {
+            const open = sub.enabled && !sub.collapsed;
+            sub.root.dataset.open = String(open);
+            sub.inner.inert = !open;
+            if (fold) {
+                fold.dataset.active = String(sub.enabled);
+                fold.disabled = !sub.enabled;
+                fold.setAttribute('aria-expanded', String(open));
+            }
+        };
+        if (ownerRow) {
+            fold = el('button', 'pbm-fold');
+            fold.type = 'button';
+            fold.setAttribute('aria-label', pick(L('展开或收起子设置', 'Expand or collapse sub-settings'), locale));
+            fold.setAttribute('aria-expanded', 'false');
+            fold.dataset.active = 'false';
+            fold.disabled = true;
+            fold.appendChild(createChevronIcon());
+            fold.addEventListener('click', (event) => {
+                event.stopPropagation();
+                if (!sub.enabled) return;
+                sub.collapsed = !sub.collapsed;
+                applyState();
+            });
+            const sw = ownerRow.querySelector('.pbm-switch');
+            if (sw) ownerRow.insertBefore(fold, sw);
+            else ownerRow.appendChild(fold);
+            sub.fold = fold;
+        }
+        sub.applyState = applyState;
+        return sub;
     };
-    const setSubOpen = (sub, open) => {
+    const setSubOpen = (sub, enabled) => {
         if (!sub) return;
-        sub.root.dataset.open = String(open);
-        sub.inner.inert = !open;
+        sub.enabled = Boolean(enabled);
+        sub.applyState();
     };
 
-    // ---- our own buttons
-    const ownSection = group(L('本模组按钮', 'My buttons'));
-    withCount(ownSection, () => `${OWN_BUTTONS.filter((def) => values()[def.setting] !== false).length} / ${OWN_BUTTONS.length}`);
+    // ---- progress bar buttons: our buttons, other mods' buttons and the shared order
+    // One group in the same shape as the side-panel tabs group: switches split
+    // by type under small headings, then the shared drag order list.
+    const buttonsSection = group(L('进度条按钮', 'Bar buttons'));
+    withCount(buttonsSection, () => {
+        const hidden = hiddenSet();
+        const own = OWN_BUTTONS.filter((def) => values()[def.setting] !== false).length;
+        const foreign = manager.catalogue().filter((entry) => !hidden.has(entry.key)).length;
+        return `${own + foreign} / ${OWN_BUTTONS.length + manager.catalogue().length}`;
+    });
+    const ownPart = el('div', 'pbm-group');
+    buttonsSection.appendChild(subHead(L('本模组按钮', 'My buttons')));
+    buttonsSection.appendChild(ownPart);
     for (const def of OWN_BUTTONS) {
         const line = row({
             glyph: null,
@@ -265,7 +346,7 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
             ariaLabel: pick(def.label, locale),
             onToggle: () => settings.set({ [def.setting]: !(values()[def.setting] !== false) }),
         });
-        ownSection.appendChild(line.root);
+        ownPart.appendChild(line.root);
         loadGlyph(folium, line.glyphEl, def.defaultIcon);
         syncers.push(() => switchState(line.toggle, values()[def.setting] !== false));
     }
@@ -278,7 +359,7 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
             ariaLabel: pick(L('收起的胶囊里不显示', 'Hide in the collapsed capsule'), locale),
             onToggle: () => settings.set({ [KEY.hideWhenCollapsed]: !(values()[KEY.hideWhenCollapsed] === true) }),
         });
-        ownSection.appendChild(line.root);
+        ownPart.appendChild(line.root);
         loadGlyph(folium, line.glyphEl, 'panel-bottom-close');
         syncers.push(() => switchState(line.toggle, values()[KEY.hideWhenCollapsed] === true));
     }
@@ -313,24 +394,19 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
     });
 
     // ---- button order on progress.trailing (ours and other mods')
-    const orderSection = group(L('按钮顺序', 'Button order'));
-    withCount(orderSection, () => `${visibleOrder().length}`);
+    // Built here, appended to the merged group after the type subheadings.
     const orderBody = el('div', 'pbm-group pbm-order-list');
-    orderSection.appendChild(orderBody);
     const orderEmpty = el(
         'div',
         'pbm-empty',
         pick(L('现在没有显示中的按钮可以排序。', 'No shown buttons to order right now.'), locale),
     );
-    orderSection.appendChild(orderEmpty);
-    orderSection.appendChild(
-        el(
-            'div',
-            'pbm-note',
-            pick(
-                L('上下拖动调整顺序；只列当前显示的按钮，关掉的按钮不参与排序，重新打开后回到原来的位置。', 'Drag up or down to reorder; only shown buttons are listed—switched-off ones keep their place and return there when switched on.'),
-                locale,
-            ),
+    const orderNote = el(
+        'div',
+        'pbm-note',
+        pick(
+            L('上下拖动调整顺序；只列当前显示的按钮，关掉的按钮不参与排序，重新打开后回到原来的位置。', 'Drag up or down to reorder; only shown buttons are listed—switched-off ones keep their place and return there when switched on.'),
+            locale,
         ),
     );
 
@@ -527,12 +603,16 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
         event.stopPropagation();
         manager.scanNow();
     });
-    const foreignSection = group(L('其它模组的按钮', 'Buttons from other mods'), refresh);
-    withCount(foreignSection, () => `${manager.catalogue().length}`);
+    buttonsSection.appendChild(subHead(L('其它模组的按钮', 'Buttons from other mods'), refresh));
     const foreignBody = el('div', 'pbm-group');
-    foreignSection.appendChild(foreignBody);
+    buttonsSection.appendChild(foreignBody);
     const foreignEmpty = el('div', 'pbm-empty', pick(EMPTY_FOREIGN_HINT, locale));
-    foreignSection.appendChild(foreignEmpty);
+    buttonsSection.appendChild(foreignEmpty);
+    // The shared order list closes the merged group, after a divider.
+    buttonsSection.appendChild(el('div', 'pbm-divider'));
+    buttonsSection.appendChild(orderBody);
+    buttonsSection.appendChild(orderEmpty);
+    buttonsSection.appendChild(orderNote);
 
     const foreignSyncers = [];
     let renderedKeys = null;
@@ -611,7 +691,7 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
             onToggle: () => settings.set({ [KEY.stretchBar]: !(values()[KEY.stretchBar] !== false) }),
         });
         layoutSection.appendChild(line.root);
-        extraSub = subGroup(layoutSection);
+        extraSub = subGroup(layoutSection, line.root);
         loadGlyph(folium, line.glyphEl, 'move-horizontal');
         syncers.push(() => {
             const enabled = values()[KEY.stretchBar] !== false;
@@ -660,44 +740,25 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
                     : pick(L('当前没有加宽。', 'No widening right now.'), locale);
         });
     }
-    {
-        const line = row({
-            glyph: null,
-            name: pick(L('命令面板在控制栏上方打开', 'Open command palette above the bar'), locale),
-            description: pick(
-                L(
-                    '打开命令面板时不隐藏控制栏胶囊，并把命令面板停在控制栏正上方；两者互不遮挡。',
-                    'Keep the control bar visible when the command palette opens, anchored right above the bar.',
-                ),
-                locale,
-            ),
-            checked: values()[KEY.paletteAboveBar] === true,
-            ariaLabel: pick(L('命令面板在控制栏上方打开', 'Open command palette above the bar'), locale),
-            onToggle: () => settings.set({ [KEY.paletteAboveBar]: !(values()[KEY.paletteAboveBar] === true) }),
-        });
-        layoutSection.appendChild(line.root);
-        loadGlyph(folium, line.glyphEl, 'arrow-up-from-line');
-        syncers.push(() => switchState(line.toggle, values()[KEY.paletteAboveBar] === true));
-    }
-    {
-        const line = row({
-            glyph: null,
-            name: pick(L('在播放器菜单中添加模组设置', 'Add mod settings to the player panel'), locale),
-            description: pick(
-                L('打开后本模组设置作为播放器面板的一个标签页；关掉即移除。', 'Adds these settings as a player-panel tab; turning it off removes the tab.'),
-                locale,
-            ),
-            checked: values()[KEY.playerPanelSettings] !== false,
-            ariaLabel: pick(L('在播放器菜单中添加模组设置', 'Add mod settings to the player panel'), locale),
-            onToggle: () => settings.set({ [KEY.playerPanelSettings]: values()[KEY.playerPanelSettings] === false }),
-        });
-        layoutSection.appendChild(line.root);
-        loadGlyph(folium, line.glyphEl, 'panel-right-open');
-        syncers.push(() => switchState(line.toggle, values()[KEY.playerPanelSettings] !== false));
-    }
 
     // ---- appearance
     const lookSection = group(L('外观', 'Appearance'));
+    {
+        const line = row({
+            glyph: null,
+            name: pick(L('主题色跟随全局主题', 'Follow the global theme colour'), locale),
+            description: pick(
+                L('打开后所有自定义底色（胶囊、浮岛、命令面板、侧栏按钮、侧栏面板）都使用当前全局主题的强调色，忽略各自选的底色；不透明度和模糊仍然生效。', 'When on, every custom background (capsule, island, command palette, side-panel toggle, side panel) uses the current global theme accent colour; opacity and blur still apply.'),
+                locale,
+            ),
+            checked: values()[KEY.followThemeColor] === true,
+            ariaLabel: pick(L('主题色跟随全局主题', 'Follow the global theme colour'), locale),
+            onToggle: () => settings.set({ [KEY.followThemeColor]: !(values()[KEY.followThemeColor] === true) }),
+        });
+        lookSection.appendChild(line.root);
+        loadGlyph(folium, line.glyphEl, 'palette');
+        syncers.push(() => switchState(line.toggle, values()[KEY.followThemeColor] === true));
+    }
     let timeOpacity = null;
     let timeSub = null;
     {
@@ -713,7 +774,7 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
             onToggle: () => settings.set({ [KEY.timeColor]: !(values()[KEY.timeColor] !== false) }),
         });
         lookSection.appendChild(line.root);
-        timeSub = subGroup(lookSection);
+        timeSub = subGroup(lookSection, line.root);
         loadGlyph(folium, line.glyphEl, 'clock-3');
         syncers.push(() => {
             const enabled = values()[KEY.timeColor] !== false;
@@ -760,7 +821,7 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
             onToggle: () => settings.set({ [KEY.barTintEnabled]: !(values()[KEY.barTintEnabled] === true) }),
         });
         lookSection.appendChild(line.root);
-        barSub = subGroup(lookSection);
+        barSub = subGroup(lookSection, line.root);
         loadGlyph(folium, line.glyphEl, 'palette');
         syncers.push(() => {
             const enabled = values()[KEY.barTintEnabled] === true;
@@ -844,9 +905,31 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
         });
     }
 
+    // ---- command palette
+    const paletteSection = group(L('命令面板', 'Command palette'));
+    {
+        const line = row({
+            glyph: null,
+            name: pick(L('命令面板在控制栏上方打开', 'Open command palette above the bar'), locale),
+            description: pick(
+                L(
+                    '打开命令面板时不隐藏控制栏胶囊，并把命令面板停在控制栏正上方；两者互不遮挡。',
+                    'Keep the control bar visible when the command palette opens, anchored right above the bar.',
+                ),
+                locale,
+            ),
+            checked: values()[KEY.paletteAboveBar] === true,
+            ariaLabel: pick(L('命令面板在控制栏上方打开', 'Open command palette above the bar'), locale),
+            onToggle: () => settings.set({ [KEY.paletteAboveBar]: !(values()[KEY.paletteAboveBar] === true) }),
+        });
+        paletteSection.appendChild(line.root);
+        loadGlyph(folium, line.glyphEl, 'arrow-up-from-line');
+        syncers.push(() => switchState(line.toggle, values()[KEY.paletteAboveBar] === true));
+    }
     let palettePinnedRow = null;
     let palettePinnedVisibleRow = null;
     let paletteBackdropRow = null;
+    let paletteColorPicker = null;
     let paletteSub = null;
     const paletteControls = [];
     {
@@ -861,7 +944,7 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
             ariaLabel: pick(L('显示置顶命令', 'Show pinned commands'), locale),
             onToggle: () => settings.set({ [KEY.palettePinnedVisible]: values()[KEY.palettePinnedVisible] === false }),
         });
-        lookSection.appendChild(line.root);
+        paletteSection.appendChild(line.root);
         loadGlyph(folium, line.glyphEl, 'rows-3');
         palettePinnedVisibleRow = line;
         syncers.push(() => switchState(line.toggle, values()[KEY.palettePinnedVisible] !== false));
@@ -878,7 +961,7 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
             ariaLabel: pick(L('全屏遮罩', 'Backdrop scrim'), locale),
             onToggle: () => settings.set({ [KEY.paletteBackdropEnabled]: values()[KEY.paletteBackdropEnabled] === false }),
         });
-        lookSection.appendChild(line.root);
+        paletteSection.appendChild(line.root);
         loadGlyph(folium, line.glyphEl, 'square');
         paletteBackdropRow = line;
         syncers.push(() => switchState(line.toggle, values()[KEY.paletteBackdropEnabled] !== false));
@@ -892,8 +975,8 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
             ariaLabel: pick(L('自定义命令面板背景', 'Custom command palette background'), locale),
             onToggle: () => settings.set({ [KEY.paletteTintEnabled]: !(values()[KEY.paletteTintEnabled] === true) }),
         });
-        lookSection.appendChild(line.root);
-        paletteSub = subGroup(lookSection);
+        paletteSection.appendChild(line.root);
+        paletteSub = subGroup(paletteSection, line.root);
         loadGlyph(folium, line.glyphEl, 'command');
         syncers.push(() => {
             const enabled = values()[KEY.paletteTintEnabled] === true;
@@ -934,6 +1017,7 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
             ariaLabel: pick(L('命令面板底色', 'Command palette colour'), locale),
             onCommit: (next) => settings.set({ [KEY.paletteTint]: next }),
         });
+        paletteColorPicker = picker;
         paletteSub.inner.appendChild(picker.root);
         paletteControls.push(picker);
         syncers.push(() => {
@@ -961,6 +1045,7 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
             if (Number(slider.input.value) !== current) slider.input.value = String(current);
             slider.valueEl.textContent = `${Math.round(current)}${spec.unit}`;
         });
+        return slider;
     };
     addPaletteSlider(
         {
@@ -971,6 +1056,19 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
             max: 100,
             step: 5,
             unit: '%',
+        },
+        paletteSub.inner,
+        paletteControls,
+    );
+    addPaletteSlider(
+        {
+            key: KEY.paletteBlur,
+            name: L('命令面板背景模糊', 'Command palette blur'),
+            description: L('命令面板卡片与置顶命令的毛玻璃模糊，0 为不模糊。', 'Backdrop blur on the palette card and pinned commands; 0 disables blur.'),
+            min: 0,
+            max: 40,
+            step: 2,
+            unit: 'px',
         },
         paletteSub.inner,
         paletteControls,
@@ -989,10 +1087,522 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
         paletteControls,
     );
 
-    // The order the user asked for: our buttons, other mods' buttons, the host
-    // slots, then the ordering list (which only lists shown buttons), layout and
-    // appearance.
-    root.append(ownSection, foreignSection, slotSection, orderSection, layoutSection, lookSection);
+    const addColorControl = (key, name, description, target, controls) => {
+        const label = pick(name, locale);
+        const picker = colorRow({
+            name: label,
+            description: pick(description, locale),
+            value: values()[key] || '#000000',
+            ariaLabel: label,
+            onCommit: (next) => settings.set({ [key]: next }),
+        });
+        target.appendChild(picker.root);
+        controls.push(picker);
+        syncers.push(() => {
+            const current = String(values()[key] ?? '#000000').toLowerCase();
+            if (picker.input.value !== current) picker.input.value = current;
+        });
+        return picker;
+    };
+
+    // ---- side panel & toggle button
+    let panelToggleColorPicker = null;
+    let sidePanelColorPicker = null;
+    const sidePanelSection = group(L('侧栏面板', 'Side panel'));
+    {
+        const line = row({
+            glyph: null,
+            name: pick(L('隐藏侧栏按钮悬停提示', 'Hide side-panel hover hint'), locale),
+            description: pick(
+                L('鼠标碰到右下角侧栏按钮时不展开滑动提示条，不影响点击和左滑手势。', 'Hides the slide-hint rail when hovering the side-panel toggle; clicks and swipes still work.'),
+                locale,
+            ),
+            checked: values()[KEY.panelToggleHideHint] === true,
+            ariaLabel: pick(L('隐藏侧栏按钮悬停提示', 'Hide side-panel hover hint'), locale),
+            onToggle: () => settings.set({ [KEY.panelToggleHideHint]: !(values()[KEY.panelToggleHideHint] === true) }),
+        });
+        sidePanelSection.appendChild(line.root);
+        loadGlyph(folium, line.glyphEl, 'eye-off');
+        syncers.push(() => switchState(line.toggle, values()[KEY.panelToggleHideHint] === true));
+    }
+    {
+        const controls = [];
+        let sub = null;
+        const line = row({
+            glyph: null,
+            name: pick(L('自定义侧栏按钮底色', 'Custom side-panel toggle colour'), locale),
+            description: pick(
+                L('展开与收起状态保持同一组底色和毛玻璃模糊（模糊与控制栏共用）；点击不再变成白底。', 'Applies the same background and blur (shared with the bar) in both collapsed and open states; clicking no longer turns it white.'),
+                locale,
+            ),
+            checked: values()[KEY.panelToggleTintEnabled] === true,
+            ariaLabel: pick(L('自定义侧栏按钮底色', 'Custom side-panel toggle colour'), locale),
+            onToggle: () => settings.set({ [KEY.panelToggleTintEnabled]: !(values()[KEY.panelToggleTintEnabled] === true) }),
+        });
+        sidePanelSection.appendChild(line.root);
+        sub = subGroup(sidePanelSection, line.root);
+        loadGlyph(folium, line.glyphEl, 'circle-dot');
+        panelToggleColorPicker = addColorControl(KEY.panelToggleTint, L('侧栏按钮底色', 'Side-panel toggle colour'), L('选一个颜色。', 'Pick a colour.'), sub.inner, controls);
+        addPaletteSlider(
+            {
+                key: KEY.panelToggleTintOpacity,
+                name: L('侧栏按钮不透明度', 'Side-panel toggle opacity'),
+                description: L('0 为完全透明（同时保留模糊，模糊也为 0 时去掉阴影）。', '0 is fully transparent (keeps blur; clears shadow when blur is also 0).'),
+                min: 0,
+                max: 100,
+                step: 5,
+                unit: '%',
+            },
+            sub.inner,
+            controls,
+        );
+        addPaletteSlider(
+            {
+                key: KEY.panelToggleBlur,
+                name: L('侧栏按钮背景模糊', 'Side-panel toggle blur'),
+                description: L('侧栏按钮的毛玻璃模糊，0 为不模糊。', 'Backdrop blur on the side-panel toggle; 0 disables blur.'),
+                min: 0,
+                max: 40,
+                step: 2,
+                unit: 'px',
+            },
+            sub.inner,
+            controls,
+        );
+        syncers.push(() => {
+            const enabled = values()[KEY.panelToggleTintEnabled] === true;
+            switchState(line.toggle, enabled);
+            setSubOpen(sub, enabled);
+            for (const control of controls) {
+                control.root.dataset.disabled = String(!enabled);
+                control.input.disabled = !enabled;
+            }
+        });
+    }
+    {
+        const controls = [];
+        let sub = null;
+        const line = row({
+            glyph: null,
+            name: pick(L('自定义侧栏面板宽度', 'Custom side-panel width'), locale),
+            description: pick(
+                L('覆盖右侧 unified-panel-surface 的默认 360px 宽度，窄窗自动收敛。', 'Overrides the default 360px width of unified-panel-surface; shrinks cleanly on narrow windows.'),
+                locale,
+            ),
+            checked: values()[KEY.sidePanelWidthEnabled] === true,
+            ariaLabel: pick(L('自定义侧栏面板宽度', 'Custom side-panel width'), locale),
+            onToggle: () => settings.set({ [KEY.sidePanelWidthEnabled]: !(values()[KEY.sidePanelWidthEnabled] === true) }),
+        });
+        sidePanelSection.appendChild(line.root);
+        sub = subGroup(sidePanelSection, line.root);
+        loadGlyph(folium, line.glyphEl, 'move-horizontal');
+        addPaletteSlider(
+            {
+                key: KEY.sidePanelWidth,
+                name: L('侧栏面板宽度', 'Side-panel width'),
+                description: L('默认 360px，可在 280px–640px 之间调整。', 'Default is 360px; adjustable between 280px and 640px.'),
+                min: 280,
+                max: 640,
+                step: 10,
+                unit: 'px',
+            },
+            sub.inner,
+            controls,
+        );
+        syncers.push(() => {
+            const enabled = values()[KEY.sidePanelWidthEnabled] === true;
+            switchState(line.toggle, enabled);
+            setSubOpen(sub, enabled);
+            for (const control of controls) {
+                control.root.dataset.disabled = String(!enabled);
+                control.input.disabled = !enabled;
+            }
+        });
+    }
+    {
+        const controls = [];
+        let sub = null;
+        const line = row({
+            glyph: null,
+            name: pick(L('自定义侧栏面板背景', 'Custom side-panel background'), locale),
+            description: pick(
+                L('替换侧栏面板 unified-panel-surface 的底色和毛玻璃模糊。', 'Customises the background colour and blur of unified-panel-surface.'),
+                locale,
+            ),
+            checked: values()[KEY.sidePanelTintEnabled] === true,
+            ariaLabel: pick(L('自定义侧栏面板背景', 'Custom side-panel background'), locale),
+            onToggle: () => settings.set({ [KEY.sidePanelTintEnabled]: !(values()[KEY.sidePanelTintEnabled] === true) }),
+        });
+        sidePanelSection.appendChild(line.root);
+        sub = subGroup(sidePanelSection, line.root);
+        loadGlyph(folium, line.glyphEl, 'panel-right');
+        sidePanelColorPicker = addColorControl(KEY.sidePanelTint, L('侧栏面板底色', 'Side-panel colour'), L('选一个颜色。', 'Pick a colour.'), sub.inner, controls);
+        addPaletteSlider(
+            {
+                key: KEY.sidePanelTintOpacity,
+                name: L('侧栏面板不透明度', 'Side-panel opacity'),
+                description: L('0 是透明，100 是实色。', '0 is transparent, 100 is solid.'),
+                min: 0,
+                max: 100,
+                step: 5,
+                unit: '%',
+            },
+            sub.inner,
+            controls,
+        );
+        const blurSlider = addPaletteSlider(
+            {
+                key: KEY.sidePanelBlur,
+                name: L('侧栏面板背景模糊', 'Side-panel blur'),
+                description: L('侧栏面板毛玻璃模糊，和「控制栏背景模糊」同一种样式，0 为不模糊。', 'Backdrop blur on the side panel, in the same style as the bar blur; 0 disables blur.'),
+                min: 0,
+                max: 40,
+                step: 2,
+                unit: 'px',
+            },
+            sub.inner,
+            controls,
+        );
+        syncers.push(() => {
+            const enabled = values()[KEY.sidePanelTintEnabled] === true;
+            switchState(line.toggle, enabled);
+            setSubOpen(sub, enabled);
+            for (const control of controls) {
+                control.root.dataset.disabled = String(!enabled);
+                control.input.disabled = !enabled;
+            }
+        });
+    }
+
+    // ---- side panel bottom tabs: independent group with switches + drag order
+    // Host tabs (cover / controls / queue / account), the source-dependent tab
+    // and tabs other mods registered through playerPanelTabs (found by sideTabs.mjs).
+    const tabRefresh = el('button', 'pbm-refresh', pick(L('重新扫描', 'Rescan'), locale));
+    tabRefresh.type = 'button';
+    tabRefresh.addEventListener('click', (event) => {
+        event.stopPropagation();
+        sideTabs?.scanNow?.();
+    });
+    const sideTabsSection = group(L('侧栏标签', 'Side panel tabs'), tabRefresh);
+    const sideTabCatalogue = () => (typeof sideTabs?.catalogue === 'function' ? sideTabs.catalogue() : []);
+    const sideTabEntries = () => {
+        const out = [];
+        const seen = new Set();
+        // The catalogue is kept in the order the host renders the tabs (see
+        // sideTabs.mjs), so it is the default order until the user drags.
+        for (const entry of sideTabCatalogue()) {
+            const builtin = SIDE_TABS.find((tab) => tab.id === entry.key);
+            if (builtin) {
+                out.push({ key: builtin.id, owner: '', label: builtin.label, icon: builtin.icon, description: builtin.description, builtin: true });
+            } else {
+                out.push({ key: entry.key, owner: entry.owner || '', label: entry.label || '', icon: null, description: null, builtin: false });
+            }
+            seen.add(entry.key);
+        }
+        for (const tab of SIDE_TABS) {
+            if (seen.has(tab.id)) continue;
+            out.push({ key: tab.id, owner: '', label: tab.label, icon: tab.icon, description: tab.description, builtin: true });
+        }
+        return out;
+    };
+    const sideTabHiddenSet = () => new Set(parseStringArray(values()[KEY.sideTabHidden]));
+    const sideTabLabel = (entry) => (entry.builtin ? pick(entry.label, locale) : entry.label || entry.key);
+    const sideTabDescription = (entry) => {
+        if (entry.builtin) return pick(entry.description, locale);
+        const owner = entry.owner ? ownerName(entry.owner, locale) : '';
+        return `${owner ? `${owner} · ` : ''}${entry.key}`;
+    };
+    const toggleSideTab = (key) => {
+        const hidden = sideTabHiddenSet();
+        if (hidden.has(key)) hidden.delete(key);
+        else hidden.add(key);
+        settings.set({ [KEY.sideTabHidden]: JSON.stringify([...hidden]) });
+    };
+    withCount(sideTabsSection, () => {
+        const entries = sideTabEntries();
+        const hidden = sideTabHiddenSet();
+        return `${entries.filter((entry) => !hidden.has(entry.key)).length} / ${entries.length}`;
+    });
+    const sideTabBody = el('div', 'pbm-group');
+    sideTabsSection.appendChild(sideTabBody);
+    const sideTabSyncers = [];
+    let renderedSideTabKeys = null;
+    // The switch that registers our settings as a player-panel tab lives here,
+    // under the 本模组 heading, instead of in the Layout group.
+    const panelSettingsRow = row({
+        glyph: null,
+        name: pick(L('在播放器菜单中添加模组设置', 'Add mod settings to the player panel'), locale),
+        description: pick(
+            L('打开后本模组设置作为播放器面板的一个标签页；关掉即移除。', 'Adds these settings as a player-panel tab; turning it off removes the tab.'),
+            locale,
+        ),
+        checked: values()[KEY.playerPanelSettings] !== false,
+        ariaLabel: pick(L('在播放器菜单中添加模组设置', 'Add mod settings to the player panel'), locale),
+        onToggle: () => settings.set({ [KEY.playerPanelSettings]: values()[KEY.playerPanelSettings] === false }),
+    });
+    loadGlyph(folium, panelSettingsRow.glyphEl, 'panel-right-open');
+    syncers.push(() => switchState(panelSettingsRow.toggle, values()[KEY.playerPanelSettings] !== false));
+    const sideTabRow = (entry) => {
+        const name = sideTabLabel(entry);
+        const line = row({
+            glyph: null,
+            name,
+            description: sideTabDescription(entry),
+            checked: !sideTabHiddenSet().has(entry.key),
+            ariaLabel: name,
+            onToggle: () => toggleSideTab(entry.key),
+        });
+        line.root.dataset.key = entry.key;
+        if (entry.builtin) loadGlyph(folium, line.glyphEl, entry.icon);
+        else line.glyphEl.textContent = (entry.owner || name).slice(0, 1).toUpperCase();
+        const syncer = () => switchState(line.toggle, !sideTabHiddenSet().has(entry.key));
+        syncer();
+        sideTabSyncers.push(syncer);
+        return line.root;
+    };
+    const renderSideTabRows = () => {
+        const entries = sideTabEntries();
+        const keys = entries.map((entry) => entry.key).join('|');
+        if (keys === renderedSideTabKeys) {
+            sideTabSyncers.forEach((syncer) => syncer());
+            return;
+        }
+        renderedSideTabKeys = keys;
+        sideTabBody.textContent = '';
+        sideTabSyncers.length = 0;
+        const native = entries.filter((entry) => !entry.key.startsWith('folium:'));
+        const ownTabs = entries.filter((entry) => entry.key.startsWith('folium:') && entry.owner === folium.modId);
+        const thirdParty = entries.filter((entry) => entry.key.startsWith('folium:') && entry.owner !== folium.modId);
+        const rowsFor = (label, list) => {
+            if (list.length === 0) return;
+            sideTabBody.appendChild(subHead(label));
+            for (const entry of list) sideTabBody.appendChild(sideTabRow(entry));
+        };
+        rowsFor(L('原生', 'Native'), native);
+        sideTabBody.appendChild(subHead(L('本模组', 'This mod')));
+        sideTabBody.appendChild(panelSettingsRow.root);
+        for (const entry of ownTabs) sideTabBody.appendChild(sideTabRow(entry));
+        rowsFor(L('第三方', 'Third-party'), thirdParty);
+    };
+    const tabOrderBody = el('div', 'pbm-group pbm-order-list');
+    sideTabsSection.appendChild(el('div', 'pbm-divider'));
+    sideTabsSection.appendChild(tabOrderBody);
+    const tabOrderEmpty = el('div', 'pbm-empty', pick(L('现在没有显示的侧栏标签可以排序。', 'No shown side panel tabs to order right now.'), locale));
+    sideTabsSection.appendChild(tabOrderEmpty);
+    sideTabsSection.appendChild(
+        el(
+            'div',
+            'pbm-note',
+            pick(
+                L('上下拖动调整侧栏标签的顺序；只列当前显示的标签，关掉的标签保持原位。', 'Drag up or down to reorder the side panel tabs; only shown tabs are listed—switched-off ones keep their place.'),
+                locale,
+            ),
+        ),
+    );
+
+    const tabOrderRows = [];
+    let renderedTabOrder = null;
+    let tabDrag = null;
+    let pendingTabRender = false;
+    const TAB_DRAG_THRESHOLD = 4;
+    const sideTabAllKeys = () => sideTabEntries().map((entry) => entry.key);
+    const tabOrder = () => resolveSideTabOrder(values()[KEY.sideTabOrder], sideTabAllKeys());
+    const tabShown = (key) => !sideTabHiddenSet().has(key);
+    const visibleTabOrder = () => tabOrder().filter(tabShown);
+    const commitTabReorder = (fromIndex, toIndex) => {
+        const list = tabOrder();
+        const shown = list.filter(tabShown);
+        const next = reorderVisible(list, shown, fromIndex, toIndex);
+        if (!next) return;
+        settings.set({ [KEY.sideTabOrder]: JSON.stringify(next) });
+    };
+    const finishTabDrag = (cancelled) => {
+        if (!tabDrag) return;
+        const state = tabDrag;
+        tabDrag = null;
+        state.doc.removeEventListener('pointermove', state.onMove);
+        state.doc.removeEventListener('pointerup', state.onUp);
+        state.doc.removeEventListener('pointercancel', state.onCancel);
+        delete tabOrderBody.dataset.dragging;
+        for (const row of tabOrderRows) {
+            delete row.root.dataset.dragging;
+            row.root.style.transform = '';
+        }
+        if (!cancelled && state.active && state.toIndex !== state.fromIndex) {
+            commitTabReorder(state.fromIndex, state.toIndex);
+        } else if (pendingTabRender) {
+            pendingTabRender = false;
+            renderTabOrder();
+        }
+    };
+    const startTabDrag = (event, line) => {
+        if (tabOrderRows.length <= 1) return;
+        if (event.button !== undefined && event.button !== 0) return;
+        if (tabDrag) finishTabDrag(true);
+        const fromIndex = tabOrderRows.indexOf(line);
+        if (fromIndex < 0) return;
+        const doc = line.root.ownerDocument || document;
+        const state = {
+            doc,
+            line,
+            fromIndex,
+            toIndex: fromIndex,
+            startY: event.clientY,
+            active: false,
+            snapshots: null,
+            stride: 0,
+            minDy: 0,
+            maxDy: 0,
+            onMove: null,
+            onUp: null,
+            onCancel: null,
+        };
+        const activateDrag = () => {
+            state.active = true;
+            tabOrderBody.dataset.dragging = 'true';
+            line.root.dataset.dragging = 'true';
+            state.snapshots = tabOrderRows.map((row) => {
+                const rect = row.root.getBoundingClientRect();
+                return { top: rect.top, height: rect.height, mid: rect.top + rect.height / 2 };
+            });
+            const hasLayout = state.snapshots.some((snap) => snap.height > 0 || snap.top !== 0);
+            state.stride =
+                state.snapshots.length >= 2 && state.snapshots[1].top > state.snapshots[0].top
+                    ? state.snapshots[1].top - state.snapshots[0].top
+                    : state.snapshots[fromIndex].height || 34;
+            state.minDy = state.snapshots[0].top - state.snapshots[fromIndex].top;
+            state.maxDy = state.snapshots[state.snapshots.length - 1].top - state.snapshots[fromIndex].top;
+            state.hasLayout = hasLayout;
+        };
+        state.onMove = (moveEvent) => {
+            const dyRaw = moveEvent.clientY - state.startY;
+            if (!state.active) {
+                if (Math.abs(dyRaw) < TAB_DRAG_THRESHOLD) return;
+                activateDrag();
+            }
+            moveEvent.preventDefault?.();
+            const dy = state.hasLayout
+                ? Math.max(state.minDy - 12, Math.min(state.maxDy + 12, dyRaw))
+                : dyRaw;
+            let nextIndex = state.fromIndex;
+            if (state.hasLayout) {
+                nextIndex = 0;
+                for (let i = 0; i < state.snapshots.length; i += 1) {
+                    if (i === state.fromIndex) continue;
+                    if (moveEvent.clientY > state.snapshots[i].mid) nextIndex += 1;
+                }
+            }
+            state.toIndex = nextIndex;
+            line.root.style.transform = `translateY(${dy}px)`;
+            for (let i = 0; i < tabOrderRows.length; i += 1) {
+                if (i === state.fromIndex) continue;
+                let shift = 0;
+                if (state.fromIndex < nextIndex && i > state.fromIndex && i <= nextIndex) shift = -state.stride;
+                else if (nextIndex < state.fromIndex && i >= nextIndex && i < state.fromIndex) shift = state.stride;
+                tabOrderRows[i].root.style.transform = shift ? `translateY(${shift}px)` : '';
+            }
+        };
+        state.onUp = () => finishTabDrag(false);
+        state.onCancel = () => finishTabDrag(true);
+        tabDrag = state;
+        doc.addEventListener('pointermove', state.onMove);
+        doc.addEventListener('pointerup', state.onUp);
+        doc.addEventListener('pointercancel', state.onCancel);
+    };
+    const renderTabOrder = () => {
+        if (tabDrag) {
+            pendingTabRender = true;
+            return;
+        }
+        pendingTabRender = false;
+        // A stored order only covers the tabs known when it was saved; a newly
+        // appeared tab is slotted in at its rendered position and the stored
+        // list is completed so the stylesheet orders every tab.
+        const storedOrder = parseStringArray(values()[KEY.sideTabOrder]);
+        if (storedOrder.length > 0) {
+            const resolved = tabOrder();
+            if (resolved.join('|') !== storedOrder.join('|')) {
+                settings.set({ [KEY.sideTabOrder]: JSON.stringify(resolved) });
+                return;
+            }
+        }
+        const list = visibleTabOrder();
+        const signature = list.join('|');
+        if (signature !== renderedTabOrder) {
+            renderedTabOrder = signature;
+            tabOrderBody.textContent = '';
+            tabOrderRows.length = 0;
+            const entries = new Map(sideTabEntries().map((entry) => [entry.key, entry]));
+            const dragLabel = pick(L('拖动调整顺序', 'Drag to reorder'), locale);
+            for (const key of list) {
+                const entry = entries.get(key);
+                const name = entry ? sideTabLabel(entry) : key;
+                const line = orderRow({ name, dragLabel });
+                if (entry?.builtin) loadGlyph(folium, line.glyphEl, entry.icon);
+                line.root.addEventListener('pointerdown', (event) => startTabDrag(event, line));
+                line.root.addEventListener('keydown', (event) => {
+                    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                    const index = tabOrderRows.indexOf(line);
+                    const nextIndex = index + (event.key === 'ArrowUp' ? -1 : 1);
+                    if (index < 0 || nextIndex < 0 || nextIndex >= tabOrderRows.length) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    commitTabReorder(index, nextIndex);
+                    tabOrderRows[nextIndex]?.root.focus();
+                });
+                tabOrderBody.appendChild(line.root);
+                tabOrderRows.push(line);
+            }
+            tabOrderEmpty.hidden = list.length > 0;
+        }
+        const canDrag = tabOrderRows.length > 1;
+        for (const line of tabOrderRows) line.root.dataset.draggable = String(canDrag);
+    };
+
+    // While "主题色跟随全局主题" is on, every background colour picker is locked.
+    const themeLockedColours = [
+        [tintColor, KEY.barTintEnabled],
+        [paletteColorPicker, KEY.paletteTintEnabled],
+        [panelToggleColorPicker, KEY.panelToggleTintEnabled],
+        [sidePanelColorPicker, KEY.sidePanelTintEnabled],
+    ].filter(([picker]) => Boolean(picker));
+    syncers.push(() => {
+        for (const [picker, enabledKey] of themeLockedColours) {
+            const off = values()[KEY.followThemeColor] === true || values()[enabledKey] !== true;
+            picker.root.dataset.disabled = String(off);
+            picker.input.disabled = off;
+        }
+    });
+
+    // Group order: progress bar buttons (own + other mods + order), host slots,
+    // layout, appearance, command palette, side panel, side panel tabs.
+    root.append(buttonsSection, slotSection, layoutSection, lookSection, paletteSection, sidePanelSection, sideTabsSection);
+
+    // Every big category folds from its header chevron; the body is wrapped in
+    // an animated grid so the collapse matches the sub-settings.
+    const makeGroupFoldable = (section) => {
+        const head = section.querySelector('.pbm-head');
+        if (!head) return;
+        const body = el('div', 'pbm-group-body');
+        body.dataset.open = 'true';
+        const inner = el('div', 'pbm-group-inner');
+        body.appendChild(inner);
+        for (const child of [...section.children]) if (child !== head) inner.appendChild(child);
+        section.appendChild(body);
+        const fold = el('button', 'pbm-fold');
+        fold.type = 'button';
+        fold.setAttribute('aria-label', pick(L('展开或收起这个分组', 'Expand or collapse this group'), locale));
+        fold.setAttribute('aria-expanded', 'true');
+        fold.appendChild(createChevronIcon());
+        fold.addEventListener('click', () => {
+            const open = body.dataset.open !== 'false';
+            body.dataset.open = String(!open);
+            inner.inert = open;
+            fold.setAttribute('aria-expanded', String(!open));
+        });
+        head.insertBefore(fold, head.firstChild);
+    };
+    [buttonsSection, slotSection, layoutSection, lookSection, paletteSection, sidePanelSection, sideTabsSection].forEach(makeGroupFoldable);
 
     root.appendChild(
         el(
@@ -1012,10 +1622,17 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
         syncers.forEach((syncer) => syncer());
         renderOrder();
         renderForeign();
+        renderSideTabRows();
+        renderTabOrder();
     };
 
     container.appendChild(root);
     refreshAll();
+
+    const offSideTabs = sideTabs?.subscribe?.(() => {
+        renderSideTabRows();
+        renderTabOrder();
+    });
 
     const offSettings = settings.onChange(refreshAll);
     const offCatalogue = manager.subscribe(refreshAll);
@@ -1023,6 +1640,8 @@ export const createSettingsPanel = ({ folium, manager, slots, access }) => (cont
 
     return () => {
         finishDrag(true);
+        finishTabDrag(true);
+        offSideTabs?.();
         offSlots?.();
         offSettings?.();
         offCatalogue?.();

@@ -21,17 +21,18 @@
 // so after a mod update a submodule can still be the previous build; this file
 // must not depend on anything a previous build did not export.
 
-import { L } from './src/text.mjs?v=2.4.3';
-import { OWN_BUTTONS, createOwnButtons } from './src/buttons.mjs?v=2.4.3';
-import { KEY, createSettingsSchema } from './src/schema.mjs?v=2.4.3';
-import { createForeignManager, parseStringArray } from './src/foreign.mjs?v=2.4.3';
-import { createSettingsPanel } from './src/panel.mjs?v=2.4.3';
-import { createStretch } from './src/stretch.mjs?v=2.4.3';
-import { createHostSlots } from './src/hostSlots.mjs?v=2.4.3';
-import { createLook } from './src/look.mjs?v=2.4.3';
-import { createOrder } from './src/order.mjs?v=2.4.3';
-import { createPalettePosition } from './src/palette.mjs?v=2.4.3';
-import { HIDE_MS } from './src/motion.mjs?v=2.4.3';
+import { L } from './src/text.mjs?v=2.5.8';
+import { OWN_BUTTONS, createOwnButtons } from './src/buttons.mjs?v=2.5.8';
+import { KEY, createSettingsSchema } from './src/schema.mjs?v=2.5.8';
+import { createForeignManager, parseStringArray } from './src/foreign.mjs?v=2.5.8';
+import { createSettingsPanel } from './src/panel.mjs?v=2.5.8';
+import { createStretch } from './src/stretch.mjs?v=2.5.8';
+import { createHostSlots } from './src/hostSlots.mjs?v=2.5.8';
+import { createLook } from './src/look.mjs?v=2.5.8';
+import { createOrder } from './src/order.mjs?v=2.5.8';
+import { createPalettePosition } from './src/palette.mjs?v=2.5.8';
+import { createSideTabsManager } from './src/sideTabs.mjs?v=2.5.8';
+import { HIDE_MS } from './src/motion.mjs?v=2.5.8';
 
 export default function activate(folium) {
     // UI-only mod: the export window has no bar to put buttons on.
@@ -47,11 +48,12 @@ export default function activate(folium) {
     let access = null;
     const manager = createForeignManager({ folium, access: () => access });
     const slots = createHostSlots({ folium, access: () => access });
+    const sideTabs = createSideTabsManager({ folium, access: () => access });
 
-    const settingsPanel = createSettingsPanel({ folium, manager, slots, access: () => access });
+    const settingsPanel = createSettingsPanel({ folium, manager, slots, sideTabs, access: () => access });
     const section = folium.registries.settingsSections.register({
         id: 'controls',
-        label: L('控制栏优化', 'Control bar tweaks'),
+        label: L('播放页优化', 'Playback page tweaks'),
         settings: createSettingsSchema(),
         settingsPanel,
     });
@@ -73,7 +75,7 @@ export default function activate(folium) {
         if (want && tab === null) {
             tab = folium.registries.playerPanelTabs?.register?.({
                 id: 'settings',
-                label: L('控制栏优化', 'Control bar tweaks'),
+                label: L('播放页优化', 'Playback page tweaks'),
                 mount: settingsPanel,
             }) ?? null;
         } else if (!want && tab !== null) {
@@ -103,7 +105,24 @@ export default function activate(folium) {
 
     const own = createOwnButtons({ folium, access: () => access });
     const stretch = createStretch({ folium, access: () => access, count: countTrailing });
-    const look = createLook({ folium, access: () => access });
+    // The theme accent for "主题色跟随全局主题": read through the public theme
+    // helper, and follow theme.changed below. Older hosts have no getCurrent.
+    const themeAccent = () => {
+        try {
+            const theme = folium.theme?.getCurrent?.();
+            return theme?.accentColor ?? '';
+        } catch {
+            return '';
+        }
+    };
+    const themeDaylight = () => {
+        try {
+            return folium.theme?.getCurrent?.()?.isDaylight === true;
+        } catch {
+            return false;
+        }
+    };
+    const look = createLook({ folium, access: () => access, themeAccent, themeDaylight });
     const order = createOrder({ folium, access: () => access, catalogue: () => manager.catalogue(), modId: folium.modId });
     const palette = createPalettePosition({ folium, access: () => access });
     let lastCount = null;
@@ -146,6 +165,11 @@ export default function activate(folium) {
         syncTab();
     };
     const offSettings = access.onChange(apply);
+    // The accent colour only changes with the theme; rebuild the look sheet so
+    // "主题色跟随全局主题" tracks it.
+    const offTheme = folium.events?.on?.('theme.changed', () => {
+        look.sync();
+    });
     // A new foreign button can be discovered between settings changes, and that
     // also changes the width; the scan is the only writer of the catalogue.
     const offCatalogue = manager.subscribe(() => {
@@ -156,6 +180,7 @@ export default function activate(folium) {
     apply();
     manager.start();
     slots.start();
+    sideTabs.start();
 
     return () => {
         if (shrinkTimer !== null) clearTimeout(shrinkTimer);
@@ -164,8 +189,10 @@ export default function activate(folium) {
         tab = null;
         offCatalogue?.();
         offSettings?.();
+        offTheme?.();
         manager.stop();
         slots.stop();
+        sideTabs.stop();
         own.dispose();
         stretch.dispose();
         look.dispose();

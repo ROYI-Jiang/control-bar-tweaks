@@ -30,7 +30,7 @@ export const OWNER_NAMES = {
     'enhanced-remote-widget': L('增强小组件', 'Enhanced widget'),
     'more-progress-buttons': L('更多进度条按钮', 'More progress buttons'),
     'cloud-lyric-float': L('云端歌词浮层', 'Cloud lyric float'),
-    'control-bar-tweaks': L('控制栏优化', 'Control bar tweaks'),
+    'control-bar-tweaks': L('播放页优化', 'Playback page tweaks'),
     'progress-button-manager': L('进度条按钮管理', 'Progress button manager'),
 };
 

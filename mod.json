@@ -1,10 +1,10 @@
 {
   "folium": 2,
   "id": "control-bar-tweaks",
-  "name": "控制栏优化",
-  "version": "2.4.3",
+  "name": "播放页优化",
+  "version": "2.5.8",
   "author": "ROYI-Jiang",
-  "description": "集中调整 Folia 悬浮控制栏的布局与外观，包括控制按钮的显示与隐藏、排列顺序、进度条宽度、时间字体、胶囊与按钮浮岛底色，以及命令面板的背景样式。",
+  "description": "统一优化 Folia 播放页：控制栏按钮的显隐与拖动排序（含其它模组按钮）、自动加宽，命令面板的定位与背景，时间颜色，胶囊与浮岛底色，侧栏按钮与侧栏面板外观，以及侧栏标签的开关与调序（含其它模组标签）；支持主题色跟随全局主题。",
   "client": "client.mjs",
   "preview": "preview.png",
   "permissions": ["playback.control"],
