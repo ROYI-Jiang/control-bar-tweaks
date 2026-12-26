@@ -15,7 +15,7 @@
 // the palette is open so it does not overlap the palette input, and shifts the
 // palette frame's `padding-bottom` above the bar (`--pbm-palette-bottom`).
 
-import { KEY } from './schema.mjs?v=2.5.8';
+import { KEY } from './schema.mjs?v=2.5.15';
 
 export const PALETTE_FRAME_SELECTOR = '[data-palette-frame="capsule"]';
 export const PLAYER_BAR_SELECTOR = '[data-ponder="player-bar"]';

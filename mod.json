@@ -2,7 +2,7 @@
   "folium": 2,
   "id": "control-bar-tweaks",
   "name": "播放页优化",
-  "version": "2.5.8",
+  "version": "2.5.15",
   "author": "ROYI-Jiang",
   "description": "统一优化 Folia 播放页：控制栏按钮的显隐与拖动排序（含其它模组按钮）、自动加宽，命令面板的定位与背景，时间颜色，胶囊与浮岛底色，侧栏按钮与侧栏面板外观，以及侧栏标签的开关与调序（含其它模组标签）；支持主题色跟随全局主题。",
   "client": "client.mjs",

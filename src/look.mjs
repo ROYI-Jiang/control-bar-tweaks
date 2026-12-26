@@ -11,9 +11,9 @@
 // The CSS is rebuilt from the schema values on every change and registered as
 // one stylesheet; an empty string removes it.
 
-import { KEY } from './schema.mjs?v=2.5.8';
-import { parseStringArray } from './foreign.mjs?v=2.5.8';
-import { MOTION_CSS } from './motion.mjs?v=2.5.8';
+import { KEY } from './schema.mjs?v=2.5.15';
+import { parseStringArray } from './foreign.mjs?v=2.5.15';
+import { MOTION_CSS } from './motion.mjs?v=2.5.15';
 
 const HEX = /^#[0-9a-f]{6}$/;
 
@@ -37,7 +37,7 @@ export const normalizeHex = (value, fallback = '#000000') => {
 export const buildLookCss = (values = {}, themeAccent = '', themeDaylight = false) => {
     const rules = [];
     // With the global switch on, every custom background uses the theme's
-    // accent colour; an unreadable accent falls back to each picked colour.
+    // background colour; an unreadable colour falls back to each picked colour.
     const followTheme = values[KEY.followThemeColor] === true;
     const accent = followTheme ? normalizeHex(themeAccent, '') : '';
     const tintColour = (raw) => accent || normalizeHex(raw);
@@ -167,6 +167,51 @@ export const buildLookCss = (values = {}, themeAccent = '', themeDaylight = fals
         const blur = clampRange(values[KEY.sidePanelBlur], 0, 40, 16);
         const colour = `color-mix(in srgb, ${tint} ${alpha}%, transparent)`;
         rules.push(`[data-testid="unified-panel-surface"] { background-color: ${colour} !important; ${blurRule(blur)} }`);
+    }
+
+    if (values[KEY.hideOptionThumbnails] === true) {
+        // The host's option grids (lyrics style / background type / scene /
+        // random pool, in the settings sheet and the side-panel dropdown) are
+        // `button[data-value][role=radio|checkbox]`. The thumbnail slot's box is
+        // made transparent and its preview picture is dropped, but the small
+        // icon that sat on the thumbnail (the visualizer / background / scene
+        // glyph, or the random-pool icon) is kept, next to the label in a
+        // compact chip.
+        rules.push(
+            // Inside the slot keep only the picture box; drop the host's rings and marker.
+            'button[data-value][role="radio"] > span:first-child > span:not([class*="bg-[var(--st-pv)]"]), button[data-value][role="checkbox"] > span:first-child > span:not([class*="bg-[var(--st-pv)]"]) { display: none !important; }',
+            'button[data-value][role="radio"] > span:first-child, button[data-value][role="checkbox"] > span:first-child { flex: 0 0 auto !important; width: 26px !important; height: 26px !important; aspect-ratio: auto !important; overflow: hidden !important; background: transparent !important; }',
+            // The thumbnail box and its glyph surface become transparent; the preview
+            // image and the text that sat inside the thumbnail are dropped.
+            'button[data-value] > span:first-child > span[class*="bg-[var(--st-pv)]"] { background: transparent !important; box-shadow: none !important; border-radius: 0 !important; }',
+            'button[data-value] > span:first-child [data-picture] { display: none !important; }',
+            'button[data-value] > span:first-child > span[class*="bg-[var(--st-pv)]"] > div { background: transparent !important; font-size: 0 !important; gap: 0 !important; }',
+            'button[data-value] > span:first-child > span[class*="bg-[var(--st-pv)]"] > span { font-size: 9px !important; }',
+            'button[data-value][role="radio"], button[data-value][role="checkbox"] { flex-direction: row !important; align-items: center !important; gap: 6px !important; padding: 6px 8px !important; border: 1px solid var(--st-line) !important; border-radius: 8px !important; background: var(--st-fill) !important; text-align: left !important; }',
+            'button[data-value][role="radio"] > span:last-child, button[data-value][role="checkbox"] > span:last-child { margin-top: 0 !important; flex: 1 1 0% !important; min-width: 0 !important; width: auto !important; padding: 0 !important; border: 0 !important; background: transparent !important; text-align: left !important; line-height: 16px !important; }',
+            'button[data-value][role="radio"][aria-checked="true"], button[data-value][role="checkbox"][aria-checked="true"] { border-color: var(--st-accent) !important; background: color-mix(in srgb, var(--st-accent) 14%, transparent) !important; color: var(--st-t1) !important; }',
+            'button[data-value][role="checkbox"][aria-checked="true"] { position: relative !important; }',
+            'button[data-value][role="checkbox"][aria-checked="true"]::after { content: "✓"; position: absolute; top: 3px; right: 5px; font-size: 9px; line-height: 1; font-weight: 700; color: var(--st-accent); }',
+            '[role="radiogroup"]:has(> button[data-value]), [role="group"]:has(> button[data-value][role="checkbox"]) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px !important; }',
+        );
+    }
+
+    if (values[KEY.mergeQuickRows] === true) {
+        // The player menu's three picker rows (lyrics style / background type /
+        // scene: stepper + dropdown) are hidden; quickRows.mjs inserts one row
+        // of three tiles styled like the host's quick-control buttons.
+        rules.push(
+            '[data-ponder="lyric-style"] > .py-1 { display: none !important; }',
+            '.cbt-qrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 8px; }',
+            '.cbt-qtile { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-height: 4rem; min-width: 0; width: 100%; padding: 10px 10px 9px; border: 0; border-radius: 10px; text-align: left; font: inherit; font-size: 12px; line-height: 16px; background: var(--st-fill); color: var(--st-t2); transition: background-color .15s, color .15s, box-shadow .15s, transform .15s; cursor: pointer; }',
+            '.cbt-qtile:hover { background: var(--st-fill2); color: var(--st-t1); }',
+            '.cbt-qtile:active { transform: scale(.96); }',
+            '.cbt-qtile-top { display: flex; align-items: center; justify-content: space-between; color: var(--st-t3); }',
+            '.cbt-qtile-top svg { width: 18px; height: 18px; }',
+            '.cbt-qtile-chevron { display: inline-flex; opacity: .7; }',
+            '.cbt-qtile-chevron svg { width: 14px; height: 14px; }',
+            '.cbt-qtile-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+        );
     }
 
     return [MOTION_CSS, ...rules].join('\n');

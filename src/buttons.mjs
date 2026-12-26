@@ -7,8 +7,8 @@
 // player (like / volume / loop mode) every time it paints, and the paint runs
 // again from the host events that can change that reading.
 
-import { L, documentLocale, pick } from './text.mjs?v=2.5.8';
-import { FADE_BODY, createFadeHider } from './motion.mjs?v=2.5.8';
+import { L, documentLocale, pick } from './text.mjs?v=2.5.15';
+import { FADE_BODY, createFadeHider } from './motion.mjs?v=2.5.15';
 
 // Same box as the samples and the host's own 22px slot rows.
 const BUTTON_PX = 22;
@@ -40,7 +40,7 @@ export const OWN_BUTTONS = [
         setting: 'showShuffle',
         defaultOn: true,
         label: L('打乱队列', 'Shuffle queue'),
-        description: L('打乱播放队列，当前歌曲留在最前。', 'Shuffle the play queue, keeping the current song first.'),
+        description: L('', ''),
         defaultIcon: 'shuffle',
         icon: 'shuffle',
         events: [],
@@ -61,7 +61,7 @@ export const OWN_BUTTONS = [
         setting: 'showLoop',
         defaultOn: true,
         label: L('循环模式', 'Repeat mode'),
-        description: L('在关闭、列表循环、单曲循环之间切换。', 'Cycle off, repeat all and repeat one.'),
+        description: L('', ''),
         defaultIcon: 'repeat',
         icon: 'repeat',
         events: ['playback.loopModeChanged'],
@@ -86,7 +86,7 @@ export const OWN_BUTTONS = [
         setting: 'showVolume',
         defaultOn: true,
         label: L('音量', 'Volume'),
-        description: L('打开宿主的音量面板。', 'Open the host volume panel.'),
+        description: L('', ''),
         defaultIcon: 'volume-2',
         icon: 'volume-2',
         events: [],
@@ -104,7 +104,7 @@ export const OWN_BUTTONS = [
         setting: 'showMute',
         defaultOn: false,
         label: L('静音', 'Mute'),
-        description: L('静音或取消静音，和宿主的静音按钮一致。', 'Mute or unmute, like the host mute button.'),
+        description: L('', ''),
         defaultIcon: 'volume-2',
         icon: 'volume-2',
         events: ['playback.volumeChanged'],
@@ -128,7 +128,7 @@ export const OWN_BUTTONS = [
         setting: 'showLike',
         defaultOn: true,
         label: L('喜爱', 'Like'),
-        description: L('喜爱或取消喜爱正在显示的歌。', 'Like or unlike the song on screen.'),
+        description: L('', ''),
         defaultIcon: 'heart',
         icon: 'heart',
         events: ['playback.likeChanged', 'playback.songChanged', 'playback.stateChanged'],
@@ -154,7 +154,7 @@ export const OWN_BUTTONS = [
         setting: 'showPanel',
         defaultOn: false,
         label: L('播放器面板', 'Player panel'),
-        description: L('打开播放器面板（停在它上次打开的标签）。', 'Open the player panel on the tab it last showed.'),
+        description: L('', ''),
         defaultIcon: 'list-music',
         icon: 'list-music',
         events: [],

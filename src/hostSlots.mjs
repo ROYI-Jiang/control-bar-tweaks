@@ -16,8 +16,8 @@
 // Nothing here removes a button: the stylesheet hides it, and the host keeps
 // working as if it were there (its shortcuts and state stay).
 
-import { KEY } from './schema.mjs?v=2.5.8';
-import { FADE_BODY, createFadeHider } from './motion.mjs?v=2.5.8';
+import { KEY } from './schema.mjs?v=2.5.15';
+import { FADE_BODY, createFadeHider } from './motion.mjs?v=2.5.15';
 
 export const SLOTS_CONTAINER = '[data-ponder-slots]';
 export const SLOT_BUTTON_SELECTOR = `${SLOTS_CONTAINER} > button[data-ponder-slot]`;

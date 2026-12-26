@@ -7,12 +7,12 @@
 // `settings.set`, and the panel repaints from `settings.onChange`, so a write
 // the host normalises is shown as the host stored it.
 
-import { OWN_BUTTONS } from './buttons.mjs?v=2.5.8';
-import { KEY, SIDE_TABS, resolveSideTabOrder } from './schema.mjs?v=2.5.8';
-import { EMPTY_FOREIGN_HINT, parseStringArray } from './foreign.mjs?v=2.5.8';
-import { extraWidth } from './stretch.mjs?v=2.5.8';
-import { resolveOrder, reorderVisible } from './order.mjs?v=2.5.8';
-import { L, entryLabel, ownerName, pick, slotActionName } from './text.mjs?v=2.5.8';
+import { OWN_BUTTONS } from './buttons.mjs?v=2.5.15';
+import { KEY, SIDE_TABS, resolveSideTabOrder, DEFAULTS } from './schema.mjs?v=2.5.15';
+import { EMPTY_FOREIGN_HINT, parseStringArray } from './foreign.mjs?v=2.5.15';
+import { extraWidth } from './stretch.mjs?v=2.5.15';
+import { resolveOrder, reorderVisible } from './order.mjs?v=2.5.15';
+import { L, entryLabel, ownerName, pick, slotActionName } from './text.mjs?v=2.5.15';
 
 const CSS = `
 .pbm { display: flex; flex-direction: column; gap: 10px; font-size: 12px; line-height: 1.45; color: var(--folium-primary, inherit); min-width: 0; max-width: 100%; overflow-x: hidden; }
@@ -37,6 +37,8 @@ const CSS = `
 .pbm-count { margin-left: auto; font-size: 10px; font-weight: 500; letter-spacing: 0; text-transform: none; opacity: .5; font-variant-numeric: tabular-nums; }
 .pbm-refresh { all: unset; cursor: pointer; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; opacity: .85; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--folium-primary, #fff) 8%, transparent); }
 .pbm-refresh:hover, .pbm-refresh:focus-visible { opacity: 1; }
+.pbm-reset { all: unset; display: block; box-sizing: border-box; width: 100%; margin: 10px 0 2px; padding: 8px 12px; border-radius: 10px; text-align: center; font-size: 12px; font-weight: 500; cursor: pointer; background: color-mix(in srgb, var(--folium-primary, #fff) 8%, transparent); }
+.pbm-reset:hover, .pbm-reset:focus-visible { background: color-mix(in srgb, var(--folium-primary, #fff) 14%, transparent); }
 .pbm-subhead { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .55; }
 .pbm-subhead:first-child { margin-top: 2px; }
 .pbm-subhead > .pbm-subhead-title { flex: 1; min-width: 0; }
@@ -327,7 +329,13 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
     // ---- progress bar buttons: our buttons, other mods' buttons and the shared order
     // One group in the same shape as the side-panel tabs group: switches split
     // by type under small headings, then the shared drag order list.
-    const buttonsSection = group(L('进度条按钮', 'Bar buttons'));
+    const refresh = el('button', 'pbm-refresh', pick(L('重新扫描', 'Rescan'), locale));
+    refresh.type = 'button';
+    refresh.addEventListener('click', (event) => {
+        event.stopPropagation();
+        manager.scanNow();
+    });
+    const buttonsSection = group(L('进度条按钮', 'Bar buttons'), refresh);
     withCount(buttonsSection, () => {
         const hidden = hiddenSet();
         const own = OWN_BUTTONS.filter((def) => values()[def.setting] !== false).length;
@@ -341,7 +349,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(def.label, locale),
-            description: pick(def.description, locale),
+            description: '',
             checked: values()[def.setting] !== false,
             ariaLabel: pick(def.label, locale),
             onToggle: () => settings.set({ [def.setting]: !(values()[def.setting] !== false) }),
@@ -354,7 +362,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('收起的胶囊里不显示', 'Hide in the collapsed capsule'), locale),
-            description: pick(L('收起的胶囊很窄，打开这一项能少占一点进度条长度。', 'The collapsed capsule is narrow; this keeps the buttons out of it.'), locale),
+            description: pick(L('收起胶囊时隐藏这些按钮', 'Hide these buttons when the capsule is collapsed'), locale),
             checked: values()[KEY.hideWhenCollapsed] === true,
             ariaLabel: pick(L('收起的胶囊里不显示', 'Hide in the collapsed capsule'), locale),
             onToggle: () => settings.set({ [KEY.hideWhenCollapsed]: !(values()[KEY.hideWhenCollapsed] === true) }),
@@ -388,7 +396,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
             }
             line.descEl.textContent = action
                 ? slotActionName(action, locale)
-                : pick(L('尚未检测到（展开胶囊后自动识别）', 'not detected yet (expands to identify)'), locale);
+                : pick(L('尚未检测到', 'Not detected'), locale);
             switchState(line.toggle, values()[slot.key] !== false);
         });
     });
@@ -399,13 +407,13 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
     const orderEmpty = el(
         'div',
         'pbm-empty',
-        pick(L('现在没有显示中的按钮可以排序。', 'No shown buttons to order right now.'), locale),
+        pick(L('没有可排序的按钮', 'No buttons to order'), locale),
     );
     const orderNote = el(
         'div',
         'pbm-note',
         pick(
-            L('上下拖动调整顺序；只列当前显示的按钮，关掉的按钮不参与排序，重新打开后回到原来的位置。', 'Drag up or down to reorder; only shown buttons are listed—switched-off ones keep their place and return there when switched on.'),
+            L('拖动调整顺序', 'Drag to reorder'),
             locale,
         ),
     );
@@ -597,13 +605,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
     };
 
     // ---- other mods' buttons on progress.trailing
-    const refresh = el('button', 'pbm-refresh', pick(L('重新扫描', 'Rescan'), locale));
-    refresh.type = 'button';
-    refresh.addEventListener('click', (event) => {
-        event.stopPropagation();
-        manager.scanNow();
-    });
-    buttonsSection.appendChild(subHead(L('其它模组的按钮', 'Buttons from other mods'), refresh));
+    buttonsSection.appendChild(subHead(L('其它模组的按钮', 'Buttons from other mods')));
     const foreignBody = el('div', 'pbm-group');
     buttonsSection.appendChild(foreignBody);
     const foreignEmpty = el('div', 'pbm-empty', pick(EMPTY_FOREIGN_HINT, locale));
@@ -646,7 +648,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
             line.root.dataset.present = String(live);
             switchState(line.toggle, !hiddenSet().has(entry.key));
             if (!live) {
-                line.descEl.textContent = `${owner} · ${entry.key} · ${pick(L('本次会话未出现', 'not seen this session'), locale)}`;
+                line.descEl.textContent = `${owner} · ${entry.key} · ${pick(L('未出现', 'not seen'), locale)}`;
             } else {
                 line.descEl.textContent = `${owner} · ${entry.key}`;
             }
@@ -679,13 +681,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('拉长进度条', 'Lengthen the progress bar'), locale),
-            description: pick(
-                L(
-                    '按按钮清单里开启的项（含其它模组的）加宽悬浮胶囊，把轨道长度补回来；不随胶囊收起、展开变化。',
-                    'Widen the capsule by every switched-on button, other mods\' included; it does not change when the capsule collapses.',
-                ),
-                locale,
-            ),
+            description: pick(L('按显示中的按钮数自动加宽胶囊', 'Widens the capsule by the number of shown buttons'), locale),
             checked: values()[KEY.stretchBar] !== false,
             ariaLabel: pick(L('拉长进度条', 'Lengthen the progress bar'), locale),
             onToggle: () => settings.set({ [KEY.stretchBar]: !(values()[KEY.stretchBar] !== false) }),
@@ -705,7 +701,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
     {
         const slider = sliderRow({
             name: pick(L('额外加宽', 'Extra width'), locale),
-            description: pick(L('在算出的宽度上再加一点，0 到 200px。', 'Add this on top of the computed width, 0–200px.'), locale),
+            description: pick(L('在自动宽度上再加 0–200px', 'Added on top of the auto width, 0–200px'), locale),
             value: Number(values()[KEY.barExtra]) || 0,
             min: 0,
             max: 200,
@@ -747,10 +743,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('主题色跟随全局主题', 'Follow the global theme colour'), locale),
-            description: pick(
-                L('打开后所有自定义底色（胶囊、浮岛、命令面板、侧栏按钮、侧栏面板）都使用当前全局主题的强调色，忽略各自选的底色；不透明度和模糊仍然生效。', 'When on, every custom background (capsule, island, command palette, side-panel toggle, side panel) uses the current global theme accent colour; opacity and blur still apply.'),
-                locale,
-            ),
+            description: pick(L('所有自定义底色改用全局主题色', 'All custom backgrounds use the global theme colour'), locale),
             checked: values()[KEY.followThemeColor] === true,
             ariaLabel: pick(L('主题色跟随全局主题', 'Follow the global theme colour'), locale),
             onToggle: () => settings.set({ [KEY.followThemeColor]: !(values()[KEY.followThemeColor] === true) }),
@@ -765,10 +758,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('时间用标题色', 'Time in the title colour'), locale),
-            description: pick(
-                L('进度条两端的当前时间 / 总时长换成标题色，下面用滑杆调不透明度。', 'Current time and duration in the title colour; the slider below sets the opacity.'),
-                locale,
-            ),
+            description: pick(L('两端的时间文字用标题色', 'Time text in the title colour'), locale),
             checked: values()[KEY.timeColor] !== false,
             ariaLabel: pick(L('时间用标题色', 'Time in the title colour'), locale),
             onToggle: () => settings.set({ [KEY.timeColor]: !(values()[KEY.timeColor] !== false) }),
@@ -788,7 +778,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
     {
         const slider = sliderRow({
             name: pick(L('标题色不透明度', 'Title colour opacity'), locale),
-            description: pick(L('0 是透明，100 是和标题完全一样的颜色。', '0 is transparent, 100 is the title colour itself.'), locale),
+            description: pick(L('', ''), locale),
             value: Number(values()[KEY.timeColorOpacity]) || 0,
             min: 0,
             max: 100,
@@ -815,7 +805,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('自定义控制栏底色', 'Custom control bar colour'), locale),
-            description: pick(L('下面几项在打开后生效。', 'The next fields apply while this is on.'), locale),
+            description: pick(L('', ''), locale),
             checked: values()[KEY.barTintEnabled] === true,
             ariaLabel: pick(L('自定义控制栏底色', 'Custom control bar colour'), locale),
             onToggle: () => settings.set({ [KEY.barTintEnabled]: !(values()[KEY.barTintEnabled] === true) }),
@@ -839,10 +829,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('按钮浮岛也用这个底色', 'Tint the button island too'), locale),
-            description: pick(
-                L('胶囊上方浮出的那排快捷按钮用同一组颜色和不透明度。', 'The quick buttons floating above the capsule use the same colour and opacity.'),
-                locale,
-            ),
+            description: pick(L('胶囊上方那排快捷按钮也用这组颜色', 'The quick buttons above the capsule use the same colour'), locale),
             checked: values()[KEY.islandTint] !== false,
             ariaLabel: pick(L('按钮浮岛也用这个底色', 'Tint the button island too'), locale),
             onToggle: () => settings.set({ [KEY.islandTint]: !(values()[KEY.islandTint] !== false) }),
@@ -855,7 +842,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
     {
         tintColor = colorRow({
             name: pick(L('控制栏底色', 'Control bar colour'), locale),
-            description: pick(L('选一个颜色。', 'Pick a colour.'), locale),
+            description: pick(L('', ''), locale),
             value: values()[KEY.barTint] || '#000000',
             ariaLabel: pick(L('控制栏底色', 'Control bar colour'), locale),
             onCommit: (next) => settings.set({ [KEY.barTint]: next }),
@@ -869,7 +856,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
     {
         tintOpacity = sliderRow({
             name: pick(L('控制栏不透明度', 'Control bar opacity'), locale),
-            description: pick(L('0 是透明，100 是实色。', '0 is transparent, 100 is solid.'), locale),
+            description: pick(L('', ''), locale),
             value: Number(values()[KEY.barTintOpacity]) || 0,
             min: 0,
             max: 100,
@@ -888,7 +875,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
     {
         barBlur = sliderRow({
             name: pick(L('控制栏背景模糊', 'Control bar blur'), locale),
-            description: pick(L('胶囊自身的毛玻璃模糊，和命令面板那一项一致；0 为不模糊。', 'Backdrop blur on the capsule, matching the palette control; 0 disables blur.'), locale),
+            description: pick(L('', ''), locale),
             value: Number(values()[KEY.barBlur]) || 0,
             min: 0,
             max: 40,
@@ -911,13 +898,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('命令面板在控制栏上方打开', 'Open command palette above the bar'), locale),
-            description: pick(
-                L(
-                    '打开命令面板时不隐藏控制栏胶囊，并把命令面板停在控制栏正上方；两者互不遮挡。',
-                    'Keep the control bar visible when the command palette opens, anchored right above the bar.',
-                ),
-                locale,
-            ),
+            description: pick(L('面板停在控制栏上方，胶囊不隐藏', 'Palette stays above the bar; the capsule stays'), locale),
             checked: values()[KEY.paletteAboveBar] === true,
             ariaLabel: pick(L('命令面板在控制栏上方打开', 'Open command palette above the bar'), locale),
             onToggle: () => settings.set({ [KEY.paletteAboveBar]: !(values()[KEY.paletteAboveBar] === true) }),
@@ -936,10 +917,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('显示置顶命令', 'Show pinned commands'), locale),
-            description: pick(
-                L('命令面板上方 / 下方那排置顶快捷命令；关掉后整排隐藏。', 'The row of pinned quick commands above / below the palette; turn it off to hide the whole row.'),
-                locale,
-            ),
+            description: pick(L('面板上方 / 下方那排置顶命令', 'The pinned row above / below the palette'), locale),
             checked: values()[KEY.palettePinnedVisible] !== false,
             ariaLabel: pick(L('显示置顶命令', 'Show pinned commands'), locale),
             onToggle: () => settings.set({ [KEY.palettePinnedVisible]: values()[KEY.palettePinnedVisible] === false }),
@@ -953,10 +931,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('全屏遮罩', 'Backdrop scrim'), locale),
-            description: pick(
-                L('命令面板后面的全屏遮罩；关掉后不再压暗背景，也没有遮罩模糊。', 'The full-screen scrim behind the palette; turn it off to keep the page undimmed and unblurred.'),
-                locale,
-            ),
+            description: pick(L('面板后方的全屏遮罩', 'The full-screen scrim behind the palette'), locale),
             checked: values()[KEY.paletteBackdropEnabled] !== false,
             ariaLabel: pick(L('全屏遮罩', 'Backdrop scrim'), locale),
             onToggle: () => settings.set({ [KEY.paletteBackdropEnabled]: values()[KEY.paletteBackdropEnabled] === false }),
@@ -970,7 +945,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('自定义命令面板背景', 'Custom command palette background'), locale),
-            description: pick(L('下面几项在打开后生效。', 'The next fields apply while this is on.'), locale),
+            description: pick(L('下面的项打开后生效', 'Fields below apply when on'), locale),
             checked: values()[KEY.paletteTintEnabled] === true,
             ariaLabel: pick(L('自定义命令面板背景', 'Custom command palette background'), locale),
             onToggle: () => settings.set({ [KEY.paletteTintEnabled]: !(values()[KEY.paletteTintEnabled] === true) }),
@@ -996,10 +971,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('置顶命令也用这个底色', 'Tint pinned commands too'), locale),
-            description: pick(
-                L('命令面板上方 / 下方那排置顶快捷命令用同一组颜色、不透明度和模糊。', 'The row of pinned quick commands uses the same colour, opacity and blur.'),
-                locale,
-            ),
+            description: pick(L('置顶命令那排也用这组颜色', 'The pinned commands row uses the same colour'), locale),
             checked: values()[KEY.palettePinnedTint] !== false,
             ariaLabel: pick(L('置顶命令也用这个底色', 'Tint pinned commands too'), locale),
             onToggle: () => settings.set({ [KEY.palettePinnedTint]: !(values()[KEY.palettePinnedTint] !== false) }),
@@ -1012,7 +984,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
     {
         const picker = colorRow({
             name: pick(L('命令面板底色', 'Command palette colour'), locale),
-            description: pick(L('选一个颜色。', 'Pick a colour.'), locale),
+            description: pick(L('', ''), locale),
             value: values()[KEY.paletteTint] || '#000000',
             ariaLabel: pick(L('命令面板底色', 'Command palette colour'), locale),
             onCommit: (next) => settings.set({ [KEY.paletteTint]: next }),
@@ -1051,7 +1023,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         {
             key: KEY.paletteTintOpacity,
             name: L('命令面板不透明度', 'Command palette opacity'),
-            description: L('0 是透明，100 是实色。', '0 is transparent, 100 is solid.'),
+            description: L('', ''),
             min: 0,
             max: 100,
             step: 5,
@@ -1064,7 +1036,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         {
             key: KEY.paletteBlur,
             name: L('命令面板背景模糊', 'Command palette blur'),
-            description: L('命令面板卡片与置顶命令的毛玻璃模糊，0 为不模糊。', 'Backdrop blur on the palette card and pinned commands; 0 disables blur.'),
+            description: L('', ''),
             min: 0,
             max: 40,
             step: 2,
@@ -1077,7 +1049,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         {
             key: KEY.paletteBackdropOpacity,
             name: L('背景遮罩不透明度', 'Backdrop scrim opacity'),
-            description: L('命令面板后方全屏遮罩的暗度，0 为完全透明。', 'Darkness of the full-screen backdrop behind the palette; 0 is clear.'),
+            description: L('', ''),
             min: 0,
             max: 100,
             step: 5,
@@ -1113,10 +1085,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('隐藏侧栏按钮悬停提示', 'Hide side-panel hover hint'), locale),
-            description: pick(
-                L('鼠标碰到右下角侧栏按钮时不展开滑动提示条，不影响点击和左滑手势。', 'Hides the slide-hint rail when hovering the side-panel toggle; clicks and swipes still work.'),
-                locale,
-            ),
+            description: pick(L('悬停时不显示滑动提示条', 'Hides the slide hint on hover'), locale),
             checked: values()[KEY.panelToggleHideHint] === true,
             ariaLabel: pick(L('隐藏侧栏按钮悬停提示', 'Hide side-panel hover hint'), locale),
             onToggle: () => settings.set({ [KEY.panelToggleHideHint]: !(values()[KEY.panelToggleHideHint] === true) }),
@@ -1131,10 +1100,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('自定义侧栏按钮底色', 'Custom side-panel toggle colour'), locale),
-            description: pick(
-                L('展开与收起状态保持同一组底色和毛玻璃模糊（模糊与控制栏共用）；点击不再变成白底。', 'Applies the same background and blur (shared with the bar) in both collapsed and open states; clicking no longer turns it white.'),
-                locale,
-            ),
+            description: pick(L('展开与收起用同一个底色', 'Same background in both states'), locale),
             checked: values()[KEY.panelToggleTintEnabled] === true,
             ariaLabel: pick(L('自定义侧栏按钮底色', 'Custom side-panel toggle colour'), locale),
             onToggle: () => settings.set({ [KEY.panelToggleTintEnabled]: !(values()[KEY.panelToggleTintEnabled] === true) }),
@@ -1142,12 +1108,12 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         sidePanelSection.appendChild(line.root);
         sub = subGroup(sidePanelSection, line.root);
         loadGlyph(folium, line.glyphEl, 'circle-dot');
-        panelToggleColorPicker = addColorControl(KEY.panelToggleTint, L('侧栏按钮底色', 'Side-panel toggle colour'), L('选一个颜色。', 'Pick a colour.'), sub.inner, controls);
+        panelToggleColorPicker = addColorControl(KEY.panelToggleTint, L('侧栏按钮底色', 'Side-panel toggle colour'), L('', ''), sub.inner, controls);
         addPaletteSlider(
             {
                 key: KEY.panelToggleTintOpacity,
                 name: L('侧栏按钮不透明度', 'Side-panel toggle opacity'),
-                description: L('0 为完全透明（同时保留模糊，模糊也为 0 时去掉阴影）。', '0 is fully transparent (keeps blur; clears shadow when blur is also 0).'),
+                description: L('', ''),
                 min: 0,
                 max: 100,
                 step: 5,
@@ -1160,7 +1126,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
             {
                 key: KEY.panelToggleBlur,
                 name: L('侧栏按钮背景模糊', 'Side-panel toggle blur'),
-                description: L('侧栏按钮的毛玻璃模糊，0 为不模糊。', 'Backdrop blur on the side-panel toggle; 0 disables blur.'),
+                description: L('', ''),
                 min: 0,
                 max: 40,
                 step: 2,
@@ -1185,10 +1151,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('自定义侧栏面板宽度', 'Custom side-panel width'), locale),
-            description: pick(
-                L('覆盖右侧 unified-panel-surface 的默认 360px 宽度，窄窗自动收敛。', 'Overrides the default 360px width of unified-panel-surface; shrinks cleanly on narrow windows.'),
-                locale,
-            ),
+            description: pick(L('覆盖侧栏面板的默认宽度', 'Overrides the default side panel width'), locale),
             checked: values()[KEY.sidePanelWidthEnabled] === true,
             ariaLabel: pick(L('自定义侧栏面板宽度', 'Custom side-panel width'), locale),
             onToggle: () => settings.set({ [KEY.sidePanelWidthEnabled]: !(values()[KEY.sidePanelWidthEnabled] === true) }),
@@ -1200,7 +1163,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
             {
                 key: KEY.sidePanelWidth,
                 name: L('侧栏面板宽度', 'Side-panel width'),
-                description: L('默认 360px，可在 280px–640px 之间调整。', 'Default is 360px; adjustable between 280px and 640px.'),
+                description: L('', ''),
                 min: 280,
                 max: 640,
                 step: 10,
@@ -1225,10 +1188,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         const line = row({
             glyph: null,
             name: pick(L('自定义侧栏面板背景', 'Custom side-panel background'), locale),
-            description: pick(
-                L('替换侧栏面板 unified-panel-surface 的底色和毛玻璃模糊。', 'Customises the background colour and blur of unified-panel-surface.'),
-                locale,
-            ),
+            description: pick(L('替换侧栏面板的底色和模糊', 'Replaces the side panel background and blur'), locale),
             checked: values()[KEY.sidePanelTintEnabled] === true,
             ariaLabel: pick(L('自定义侧栏面板背景', 'Custom side-panel background'), locale),
             onToggle: () => settings.set({ [KEY.sidePanelTintEnabled]: !(values()[KEY.sidePanelTintEnabled] === true) }),
@@ -1236,12 +1196,12 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         sidePanelSection.appendChild(line.root);
         sub = subGroup(sidePanelSection, line.root);
         loadGlyph(folium, line.glyphEl, 'panel-right');
-        sidePanelColorPicker = addColorControl(KEY.sidePanelTint, L('侧栏面板底色', 'Side-panel colour'), L('选一个颜色。', 'Pick a colour.'), sub.inner, controls);
+        sidePanelColorPicker = addColorControl(KEY.sidePanelTint, L('侧栏面板底色', 'Side-panel colour'), L('', ''), sub.inner, controls);
         addPaletteSlider(
             {
                 key: KEY.sidePanelTintOpacity,
                 name: L('侧栏面板不透明度', 'Side-panel opacity'),
-                description: L('0 是透明，100 是实色。', '0 is transparent, 100 is solid.'),
+                description: L('', ''),
                 min: 0,
                 max: 100,
                 step: 5,
@@ -1254,7 +1214,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
             {
                 key: KEY.sidePanelBlur,
                 name: L('侧栏面板背景模糊', 'Side-panel blur'),
-                description: L('侧栏面板毛玻璃模糊，和「控制栏背景模糊」同一种样式，0 为不模糊。', 'Backdrop blur on the side panel, in the same style as the bar blur; 0 disables blur.'),
+                description: L('', ''),
                 min: 0,
                 max: 40,
                 step: 2,
@@ -1306,11 +1266,14 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         return out;
     };
     const sideTabHiddenSet = () => new Set(parseStringArray(values()[KEY.sideTabHidden]));
-    const sideTabLabel = (entry) => (entry.builtin ? pick(entry.label, locale) : entry.label || entry.key);
+    const ownSettingsTabKey = `folium:${folium.modId}:settings`;
+    const sideTabLabel = (entry) => {
+        if (entry.key === ownSettingsTabKey) return pick(L('播放页设置', 'Playback settings'), locale);
+        return entry.builtin ? pick(entry.label, locale) : entry.label || entry.key;
+    };
     const sideTabDescription = (entry) => {
-        if (entry.builtin) return pick(entry.description, locale);
-        const owner = entry.owner ? ownerName(entry.owner, locale) : '';
-        return `${owner ? `${owner} · ` : ''}${entry.key}`;
+        if (entry.builtin) return '';
+        return entry.owner ? ownerName(entry.owner, locale) : '';
     };
     const toggleSideTab = (key) => {
         const hidden = sideTabHiddenSet();
@@ -1319,25 +1282,23 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         settings.set({ [KEY.sideTabHidden]: JSON.stringify([...hidden]) });
     };
     withCount(sideTabsSection, () => {
-        const entries = sideTabEntries();
+        const entries = sideTabEntries().filter((entry) => entry.key !== ownSettingsTabKey);
         const hidden = sideTabHiddenSet();
-        return `${entries.filter((entry) => !hidden.has(entry.key)).length} / ${entries.length}`;
+        const visibleCount = entries.filter((entry) => !hidden.has(entry.key)).length + (values()[KEY.playerPanelSettings] !== false ? 1 : 0);
+        return `${visibleCount} / ${entries.length + 1}`;
     });
     const sideTabBody = el('div', 'pbm-group');
     sideTabsSection.appendChild(sideTabBody);
     const sideTabSyncers = [];
     let renderedSideTabKeys = null;
-    // The switch that registers our settings as a player-panel tab lives here,
-    // under the 本模组 heading, instead of in the Layout group.
+    // Unified switch for our own player-panel tab (deduplicates the scanned
+    // `folium:<modId>:settings` entry so "本模组" shows only one row).
     const panelSettingsRow = row({
         glyph: null,
-        name: pick(L('在播放器菜单中添加模组设置', 'Add mod settings to the player panel'), locale),
-        description: pick(
-            L('打开后本模组设置作为播放器面板的一个标签页；关掉即移除。', 'Adds these settings as a player-panel tab; turning it off removes the tab.'),
-            locale,
-        ),
+        name: pick(L('播放页设置', 'Playback settings'), locale),
+        description: pick(L('在播放器面板里显示这一页设置', 'Shows this page in the player panel'), locale),
         checked: values()[KEY.playerPanelSettings] !== false,
-        ariaLabel: pick(L('在播放器菜单中添加模组设置', 'Add mod settings to the player panel'), locale),
+        ariaLabel: pick(L('播放页设置', 'Playback settings'), locale),
         onToggle: () => settings.set({ [KEY.playerPanelSettings]: values()[KEY.playerPanelSettings] === false }),
     });
     loadGlyph(folium, panelSettingsRow.glyphEl, 'panel-right-open');
@@ -1353,8 +1314,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
             onToggle: () => toggleSideTab(entry.key),
         });
         line.root.dataset.key = entry.key;
-        if (entry.builtin) loadGlyph(folium, line.glyphEl, entry.icon);
-        else line.glyphEl.textContent = (entry.owner || name).slice(0, 1).toUpperCase();
+        loadGlyph(folium, line.glyphEl, entry.builtin ? entry.icon : 'puzzle');
         const syncer = () => switchState(line.toggle, !sideTabHiddenSet().has(entry.key));
         syncer();
         sideTabSyncers.push(syncer);
@@ -1371,7 +1331,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         sideTabBody.textContent = '';
         sideTabSyncers.length = 0;
         const native = entries.filter((entry) => !entry.key.startsWith('folium:'));
-        const ownTabs = entries.filter((entry) => entry.key.startsWith('folium:') && entry.owner === folium.modId);
+        const ownTabs = entries.filter((entry) => entry.key.startsWith('folium:') && entry.owner === folium.modId && entry.key !== ownSettingsTabKey);
         const thirdParty = entries.filter((entry) => entry.key.startsWith('folium:') && entry.owner !== folium.modId);
         const rowsFor = (label, list) => {
             if (list.length === 0) return;
@@ -1387,14 +1347,14 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
     const tabOrderBody = el('div', 'pbm-group pbm-order-list');
     sideTabsSection.appendChild(el('div', 'pbm-divider'));
     sideTabsSection.appendChild(tabOrderBody);
-    const tabOrderEmpty = el('div', 'pbm-empty', pick(L('现在没有显示的侧栏标签可以排序。', 'No shown side panel tabs to order right now.'), locale));
+    const tabOrderEmpty = el('div', 'pbm-empty', pick(L('没有可排序的标签', 'No tabs to order'), locale));
     sideTabsSection.appendChild(tabOrderEmpty);
     sideTabsSection.appendChild(
         el(
             'div',
             'pbm-note',
             pick(
-                L('上下拖动调整侧栏标签的顺序；只列当前显示的标签，关掉的标签保持原位。', 'Drag up or down to reorder the side panel tabs; only shown tabs are listed—switched-off ones keep their place.'),
+                L('拖动调整顺序', 'Drag to reorder'),
                 locale,
             ),
         ),
@@ -1538,7 +1498,7 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
                 const entry = entries.get(key);
                 const name = entry ? sideTabLabel(entry) : key;
                 const line = orderRow({ name, dragLabel });
-                if (entry?.builtin) loadGlyph(folium, line.glyphEl, entry.icon);
+                loadGlyph(folium, line.glyphEl, entry?.builtin ? entry.icon : entry?.key === ownSettingsTabKey ? 'panel-right-open' : 'puzzle');
                 line.root.addEventListener('pointerdown', (event) => startTabDrag(event, line));
                 line.root.addEventListener('keydown', (event) => {
                     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -1574,9 +1534,39 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         }
     });
 
+    // ---- side panel layout: the two player-menu tweaks (option thumbnails and
+    // the merged lyrics style / background type / scene row)
+    const sideLayoutSection = group(L('侧栏面板布局', 'Side panel layout'));
+    {
+        const line = row({
+            glyph: null,
+            name: pick(L('隐藏「歌词样式」「背景类型」「场景」缩略图', 'Hide option thumbnails (lyrics style / background type / scene)'), locale),
+            description: pick(L('去掉缩略图，只留小图标 + 文字', 'Drop the thumbnail; keep the small icon + text'), locale),
+            checked: values()[KEY.hideOptionThumbnails] === true,
+            ariaLabel: pick(L('隐藏「歌词样式」「背景类型」「场景」缩略图', 'Hide option thumbnails (lyrics style / background type / scene)'), locale),
+            onToggle: () => settings.set({ [KEY.hideOptionThumbnails]: !(values()[KEY.hideOptionThumbnails] === true) }),
+        });
+        sideLayoutSection.appendChild(line.root);
+        loadGlyph(folium, line.glyphEl, 'eye-off');
+        syncers.push(() => switchState(line.toggle, values()[KEY.hideOptionThumbnails] === true));
+    }
+    {
+        const line = row({
+            glyph: null,
+            name: pick(L('把「歌词样式」「背景类型」「场景」合并为一行', 'Merge lyrics style / background type / scene into one row'), locale),
+            description: pick(L('三行合并成一行，点击直接进设置', 'Three rows into one; a click opens the settings'), locale),
+            checked: values()[KEY.mergeQuickRows] === true,
+            ariaLabel: pick(L('把「歌词样式」「背景类型」「场景」合并为一行', 'Merge lyrics style / background type / scene into one row'), locale),
+            onToggle: () => settings.set({ [KEY.mergeQuickRows]: !(values()[KEY.mergeQuickRows] === true) }),
+        });
+        sideLayoutSection.appendChild(line.root);
+        loadGlyph(folium, line.glyphEl, 'layout-grid');
+        syncers.push(() => switchState(line.toggle, values()[KEY.mergeQuickRows] === true));
+    }
+
     // Group order: progress bar buttons (own + other mods + order), host slots,
-    // layout, appearance, command palette, side panel, side panel tabs.
-    root.append(buttonsSection, slotSection, layoutSection, lookSection, paletteSection, sidePanelSection, sideTabsSection);
+    // layout, appearance, command palette, side panel, side panel layout, side panel tabs.
+    root.append(buttonsSection, slotSection, layoutSection, lookSection, paletteSection, sidePanelSection, sideLayoutSection, sideTabsSection);
 
     // Every big category folds from its header chevron; the body is wrapped in
     // an animated grid so the collapse matches the sub-settings.
@@ -1602,21 +1592,26 @@ export const createSettingsPanel = ({ folium, manager, slots, sideTabs, access }
         });
         head.insertBefore(fold, head.firstChild);
     };
-    [buttonsSection, slotSection, layoutSection, lookSection, paletteSection, sidePanelSection, sideTabsSection].forEach(makeGroupFoldable);
+    [buttonsSection, slotSection, layoutSection, lookSection, paletteSection, sidePanelSection, sideLayoutSection, sideTabsSection].forEach(makeGroupFoldable);
 
-    root.appendChild(
-        el(
-            'div',
-            'pbm-note',
-            pick(
-                L(
-                    '其它模组的按钮、槽位和本模组按钮都只做显示 / 隐藏，隐藏后仍在运行；清单会记住出现过的按钮，模组停用后开关仍然保留。',
-                    'Other mods\' buttons, the host slots and our own buttons are only shown or hidden; they keep running. The list remembers buttons it has seen, so switches stay after a mod stops.',
-                ),
-                locale,
-            ),
-        ),
-    );
+    {
+        const reset = el('button', 'pbm-reset', pick(L('恢复默认', 'Restore defaults'), locale));
+        reset.type = 'button';
+        reset.addEventListener('click', () => {
+            try {
+                if (typeof settings.reset === 'function') {
+                    settings.reset();
+                    return;
+                }
+                const next = {};
+                for (const [key, value] of Object.entries(DEFAULTS)) next[key] = value;
+                settings.set(next);
+            } catch {
+                /* reset is best-effort */
+            }
+        });
+        root.appendChild(reset);
+    }
 
     const refreshAll = () => {
         syncers.forEach((syncer) => syncer());

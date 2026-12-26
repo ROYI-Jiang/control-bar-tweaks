@@ -12,7 +12,7 @@
 //      ones this mod adds and the ones other mods put there — otherwise the
 //      track stays squeezed and the switch looks dead.
 
-import { L } from './text.mjs?v=2.5.8';
+import { L } from './text.mjs?v=2.5.15';
 
 const BUTTON_PX = 22;
 const BUTTON_GAP_PX = 4;

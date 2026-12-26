@@ -21,18 +21,19 @@
 // so after a mod update a submodule can still be the previous build; this file
 // must not depend on anything a previous build did not export.
 
-import { L } from './src/text.mjs?v=2.5.8';
-import { OWN_BUTTONS, createOwnButtons } from './src/buttons.mjs?v=2.5.8';
-import { KEY, createSettingsSchema } from './src/schema.mjs?v=2.5.8';
-import { createForeignManager, parseStringArray } from './src/foreign.mjs?v=2.5.8';
-import { createSettingsPanel } from './src/panel.mjs?v=2.5.8';
-import { createStretch } from './src/stretch.mjs?v=2.5.8';
-import { createHostSlots } from './src/hostSlots.mjs?v=2.5.8';
-import { createLook } from './src/look.mjs?v=2.5.8';
-import { createOrder } from './src/order.mjs?v=2.5.8';
-import { createPalettePosition } from './src/palette.mjs?v=2.5.8';
-import { createSideTabsManager } from './src/sideTabs.mjs?v=2.5.8';
-import { HIDE_MS } from './src/motion.mjs?v=2.5.8';
+import { L } from './src/text.mjs?v=2.5.15';
+import { OWN_BUTTONS, createOwnButtons } from './src/buttons.mjs?v=2.5.15';
+import { KEY, createSettingsSchema } from './src/schema.mjs?v=2.5.15';
+import { createForeignManager, parseStringArray } from './src/foreign.mjs?v=2.5.15';
+import { createSettingsPanel } from './src/panel.mjs?v=2.5.15';
+import { createStretch } from './src/stretch.mjs?v=2.5.15';
+import { createHostSlots } from './src/hostSlots.mjs?v=2.5.15';
+import { createLook } from './src/look.mjs?v=2.5.15';
+import { createOrder } from './src/order.mjs?v=2.5.15';
+import { createPalettePosition } from './src/palette.mjs?v=2.5.15';
+import { createSideTabsManager } from './src/sideTabs.mjs?v=2.5.15';
+import { createQuickRows } from './src/quickRows.mjs?v=2.5.15';
+import { HIDE_MS } from './src/motion.mjs?v=2.5.15';
 
 export default function activate(folium) {
     // UI-only mod: the export window has no bar to put buttons on.
@@ -49,11 +50,13 @@ export default function activate(folium) {
     const manager = createForeignManager({ folium, access: () => access });
     const slots = createHostSlots({ folium, access: () => access });
     const sideTabs = createSideTabsManager({ folium, access: () => access });
+    const quickRows = createQuickRows({ folium, access: () => access });
 
     const settingsPanel = createSettingsPanel({ folium, manager, slots, sideTabs, access: () => access });
     const section = folium.registries.settingsSections.register({
         id: 'controls',
-        label: L('播放页优化', 'Playback page tweaks'),
+        label: L('播放页设置', 'Playback settings'),
+        description: L('', ''),
         settings: createSettingsSchema(),
         settingsPanel,
     });
@@ -75,7 +78,7 @@ export default function activate(folium) {
         if (want && tab === null) {
             tab = folium.registries.playerPanelTabs?.register?.({
                 id: 'settings',
-                label: L('播放页优化', 'Playback page tweaks'),
+                label: L('播放页设置', 'Playback settings'),
                 mount: settingsPanel,
             }) ?? null;
         } else if (!want && tab !== null) {
@@ -105,12 +108,12 @@ export default function activate(folium) {
 
     const own = createOwnButtons({ folium, access: () => access });
     const stretch = createStretch({ folium, access: () => access, count: countTrailing });
-    // The theme accent for "主题色跟随全局主题": read through the public theme
-    // helper, and follow theme.changed below. Older hosts have no getCurrent.
+    // The theme background colour for "主题色跟随全局主题": read through the
+    // public theme helper (Theme Park backgroundColor), and follow theme.changed below.
     const themeAccent = () => {
         try {
             const theme = folium.theme?.getCurrent?.();
-            return theme?.accentColor ?? '';
+            return theme?.backgroundColor ?? '';
         } catch {
             return '';
         }
@@ -165,8 +168,8 @@ export default function activate(folium) {
         syncTab();
     };
     const offSettings = access.onChange(apply);
-    // The accent colour only changes with the theme; rebuild the look sheet so
-    // "主题色跟随全局主题" tracks it.
+    // The background colour only changes with the theme; rebuild the look sheet
+    // so "主题色跟随全局主题" tracks it.
     const offTheme = folium.events?.on?.('theme.changed', () => {
         look.sync();
     });
@@ -181,6 +184,7 @@ export default function activate(folium) {
     manager.start();
     slots.start();
     sideTabs.start();
+    quickRows.start();
 
     return () => {
         if (shrinkTimer !== null) clearTimeout(shrinkTimer);
@@ -193,6 +197,7 @@ export default function activate(folium) {
         manager.stop();
         slots.stop();
         sideTabs.stop();
+        quickRows.stop();
         own.dispose();
         stretch.dispose();
         look.dispose();

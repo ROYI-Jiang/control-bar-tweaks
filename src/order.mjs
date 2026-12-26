@@ -9,8 +9,8 @@
 // empty the mod writes no order CSS at all and the host's own order stands;
 // the first move in the settings panel materialises the list.
 
-import { OWN_BUTTONS } from './buttons.mjs?v=2.5.8';
-import { KEY } from './schema.mjs?v=2.5.8';
+import { OWN_BUTTONS } from './buttons.mjs?v=2.5.15';
+import { KEY } from './schema.mjs?v=2.5.15';
 
 export const TRAILING_SLOT = '[data-folium-slot="progress.trailing"]';
 export const ORDER_SELECTOR = `${TRAILING_SLOT} > [data-folium-entry]`;

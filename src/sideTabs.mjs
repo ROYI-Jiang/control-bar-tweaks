@@ -10,7 +10,7 @@
 // Everything degrades quietly: if a host ever renames the attribute the scan
 // simply finds nothing and no error reaches the player.
 
-import { parseCatalogue, mergeCatalogue } from './foreign.mjs?v=2.5.8';
+import { parseCatalogue, mergeCatalogue } from './foreign.mjs?v=2.5.15';
 
 export const SIDE_PANEL_SELECTOR = '[data-testid="unified-panel-surface"]';
 export const SIDE_TAB_GROUP = `${SIDE_PANEL_SELECTOR} [role="group"]`;

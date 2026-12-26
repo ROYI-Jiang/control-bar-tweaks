@@ -8,8 +8,8 @@
 // Everything here degrades quietly: if a host ever renames the attributes the
 // scan simply finds nothing, and no error reaches the player.
 
-import { L } from './text.mjs?v=2.5.8';
-import { FADE_BODY, createFadeHider } from './motion.mjs?v=2.5.8';
+import { L } from './text.mjs?v=2.5.15';
+import { FADE_BODY, createFadeHider } from './motion.mjs?v=2.5.15';
 
 // The slot the host draws the buttons in, and the container kind the host puts
 // around every single entry.
